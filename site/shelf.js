@@ -58,6 +58,7 @@ export async function shelfView(main, h, selectedKey) {
   ];
 
   main.innerHTML = `
+    <section class="book-detail page" id="detail" aria-live="polite"></section>
     <section class="library" aria-label="The library shelves">
       <div class="ghost-wrap" aria-hidden="true"><div class="ghost" id="ghost"></div></div>
       ${rare.length ? `
@@ -84,8 +85,7 @@ export async function shelfView(main, h, selectedKey) {
       </div>` : ''}
       <div class="rows" id="rows"></div>
       <div class="rows-end" id="rowsEnd" aria-hidden="true"></div>
-    </section>
-    <section class="book-detail page" id="detail" aria-live="polite"></section>`;
+    </section>`;
 
   const rowsEl = document.getElementById('rows');
   const library = main.querySelector('.library');
