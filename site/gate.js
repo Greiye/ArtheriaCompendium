@@ -347,6 +347,7 @@ if (gate) {
         sound.unlock();
         setExplorer(explorer, { quiet: true });
         black.classList.add('on');
+        toShelves();
         setTimeout(() => finish(explorer), 400);
         return;
       }
@@ -373,8 +374,13 @@ if (gate) {
       });
       // 5. darkness, then the library
       at(5500, () => black.classList.add('on'));
+      at(5600, toShelves);
       at(6500, () => { setExplorer(explorer, { quiet: true }); finish(explorer); });
     });
+
+    function toShelves() {
+      if (!location.hash || location.hash === '#' || location.hash === '#/') location.hash = '#/stories';
+    }
 
     function finish(explorer) {
       gate.remove();

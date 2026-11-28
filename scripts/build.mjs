@@ -51,6 +51,13 @@ const plain = (s) => s
   .trim();
 
 const norm = (s) => clean(s).toLowerCase().replace(/[’']/g, "'").replace(/^the /, '');
+// seeded random numbers, so generated layouts are the same on every build
+const rng = (seed) => () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
 const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const wordRe = (s) => new RegExp(`(^|[^\\p{L}])${escRe(s)}(?=$|[^\\p{L}])`, 'iu');
 const lineUrl = (n) => `${REPO_URL}/blob/${loreCommit || 'main'}/${MASTER}#L${n + 1}`;
@@ -516,6 +523,79 @@ write('timeline.json', {
   chronology: articles.filter((a) => a.part === 'Part II: Chronology' && !a.title.startsWith('Appendix'))
     .map((a) => ({ id: a.id, title: a.title, level: a.level, summary: a.summary, url: `${BASE}/api/articles/${a.id}.json` })),
 });
+
+// ---------- the lore graph, laid out once like a map ----------
+{
+  const key = (e) => `${e.category}/${e.id}`;
+  const byKey = new Map(entities.map((e) => [key(e), e]));
+  const edges = new Map();
+  const link = (a, b, w) => {
+    if (a === b) return;
+    const k = a < b ? `${a}|${b}` : `${b}|${a}`;
+    edges.set(k, Math.max(edges.get(k) || 0, w));
+  };
+  // named in each other's summaries
+  for (const e of entities) for (const r of e.related) link(key(e), `${r.category}/${r.id}`, 2);
+  // named in the other's section of the lore book
+  for (const a of entities.filter((x) => x.article)) {
+    for (const b of entities) if (b.mentioned_in.some((m) => m.id === a.article)) link(key(a), key(b), 1);
+  }
+  const nodes = entities.map((e) => ({ id: key(e), name: e.name, category: e.category, kind: e.kind, summary: e.summary.slice(0, 180), degree: 0, x: 0, y: 0 }));
+  const index = new Map(nodes.map((n, i) => [n.id, i]));
+  const links = [...edges].map(([k, w]) => { const [s, t] = k.split('|'); return { s: index.get(s), t: index.get(t), w }; })
+    .filter((l) => l.s !== undefined && l.t !== undefined);
+  links.forEach((l) => { nodes[l.s].degree++; nodes[l.t].degree++; });
+
+  // Force layout: each category starts in its own region of the map, linked entries pull together,
+  // everything pushes apart, and loners drift to the margins like outlying villages.
+  const cats = Object.keys(CATEGORIES);
+  const r = rng(424242);
+  nodes.forEach((n) => {
+    const a = (cats.indexOf(n.category) / cats.length) * Math.PI * 2;
+    const rad = n.degree ? 420 : 820;
+    n.x = Math.cos(a) * rad + (r() - 0.5) * 160; n.y = Math.sin(a) * rad * 0.7 + (r() - 0.5) * 160;
+    n.ax = Math.cos(a) * 480; n.ay = Math.sin(a) * 340;
+  });
+  const N = nodes.length;
+  for (let it = 0; it < 600; it++) {
+    const temp = 1 - it / 600;
+    const fx = new Float64Array(N); const fy = new Float64Array(N);
+    for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) {
+      let dx = nodes[i].x - nodes[j].x; let dy = nodes[i].y - nodes[j].y;
+      let d2 = dx * dx + dy * dy; if (d2 < 1) { dx = r() - 0.5; dy = r() - 0.5; d2 = 1; }
+      const f = 16000 / d2; const d = Math.sqrt(d2);
+      fx[i] += (dx / d) * f; fy[i] += (dy / d) * f; fx[j] -= (dx / d) * f; fy[j] -= (dy / d) * f;
+    }
+    for (const l of links) {
+      const a = nodes[l.s]; const b = nodes[l.t];
+      const dx = b.x - a.x; const dy = b.y - a.y; const d = Math.sqrt(dx * dx + dy * dy) || 1;
+      const f = (d - 150) * 0.03 * l.w;
+      fx[l.s] += (dx / d) * f; fy[l.s] += (dy / d) * f; fx[l.t] -= (dx / d) * f; fy[l.t] -= (dy / d) * f;
+    }
+    for (let i = 0; i < N; i++) {
+      const n = nodes[i];
+      fx[i] += (n.ax - n.x) * 0.012 - n.x * 0.004; fy[i] += (n.ay - n.y) * 0.012 - n.y * 0.006;
+      const m = Math.hypot(fx[i], fy[i]); const cap = 30 * temp + 1;
+      n.x += (fx[i] / (m || 1)) * Math.min(m, cap); n.y += (fy[i] / (m || 1)) * Math.min(m, cap);
+    }
+  }
+  // keep symbols and labels from sitting on top of each other
+  for (let pass = 0; pass < 120; pass++) {
+    for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) {
+      const a = nodes[i]; const b = nodes[j];
+      // labels run sideways, so places need more room left and right than above and below
+      const dx = (b.x - a.x) * 0.8; const dy = (b.y - a.y) * 2.2; const d = Math.hypot(dx, dy);
+      if (d < 95 && d > 0) { const push = (95 - d) / 2; a.x -= (dx / d) * push; b.x += (dx / d) * push; a.y -= (dy / d) * push * 0.6; b.y += (dy / d) * push * 0.6; }
+    }
+  }
+  const minX = Math.min(...nodes.map((n) => n.x)); const minY = Math.min(...nodes.map((n) => n.y));
+  const pad = 90;
+  nodes.forEach((n) => { n.x = Math.round(n.x - minX + pad); n.y = Math.round(n.y - minY + pad); delete n.ax; delete n.ay; });
+  const width = Math.max(...nodes.map((n) => n.x)) + pad; const height = Math.max(...nodes.map((n) => n.y)) + pad;
+  write('graph.json', { width, height, categories: Object.entries(CATEGORIES).map(([id, c]) => ({ id, name: c.name })), nodes, links });
+  console.log(`graph ${nodes.length} nodes, ${links.length} roads, ${width}x${height}`);
+}
+
 write('search.json', [
   ...entities.map((e) => ({ t: 'e', c: e.category, id: e.id, n: e.name, s: e.summary.slice(0, 160), a: e.aliases.map((x) => x.variants).join(' ') })),
   ...articles.map((a) => ({ t: 'a', id: a.id, n: a.title, s: a.summary.slice(0, 160), p: a.path.slice(1).join(' / ') })),
@@ -538,7 +618,7 @@ write('index.json', {
   endpoints: {
     category: BASE + '/api/{category}.json', entry: BASE + '/api/{category}/{id}.json', articles: BASE + '/api/articles.json', article: BASE + '/api/articles/{id}.json',
     disagreements: BASE + '/api/disagreements.json', sources: BASE + '/api/sources.json', source: BASE + '/api/sources/{id}.json', names: BASE + '/api/names.json',
-    timeline: BASE + '/api/timeline.json', stories: BASE + '/api/stories.json', search: BASE + '/api/search.json', everything: BASE + '/api/lore.json',
+    timeline: BASE + '/api/timeline.json', stories: BASE + '/api/stories.json', search: BASE + '/api/search.json', graph: BASE + '/api/graph.json', everything: BASE + '/api/lore.json',
   },
 });
 
