@@ -364,6 +364,23 @@ function prepareTurn() {
 // ---------- router ----------
 
 const rail = document.getElementById('rail');
+
+// The sidebar folds away on wide screens; a red bookmark ribbon brings it back.
+(() => {
+  const collapseBtn = document.getElementById('railCollapse');
+  const tab = document.getElementById('bookmarkTab');
+  const setRail = (hidden, { save = true } = {}) => {
+    document.body.classList.toggle('rail-hidden', hidden);
+    collapseBtn.setAttribute('aria-expanded', String(!hidden));
+    tab.setAttribute('aria-expanded', String(!hidden));
+    if (save) localStorage.setItem('artheria-rail', hidden ? 'hidden' : 'shown');
+    // let anything sized to the reading area (the open book) re-measure once the slide ends
+    setTimeout(() => dispatchEvent(new Event('resize')), 450);
+  };
+  collapseBtn.addEventListener('click', () => { setRail(true); tab.focus(); });
+  tab.addEventListener('click', () => { setRail(false); collapseBtn.focus(); });
+  if (localStorage.getItem('artheria-rail') === 'hidden') setRail(true, { save: false });
+})();
 const toggle = document.getElementById('menuToggle');
 toggle.addEventListener('click', () => { const open = rail.classList.toggle('open'); toggle.setAttribute('aria-expanded', open); });
 
@@ -406,7 +423,7 @@ async function route() {
 
 (async function start() {
   [INDEX, { results: SOURCES }] = await Promise.all([get('index.json'), get('sources.json')]);
-  document.getElementById('nav').innerHTML = INDEX.categories.map((c) => `<li><a href="#/c/${c.id}">${esc(c.name)}<span>${c.count}</span></a></li>`).join('');
+  document.getElementById('nav').innerHTML = '<li class="nav-shelf"><a href="#/stories">The bookshelf</a></li>' + INDEX.categories.map((c) => `<li><a href="#/c/${c.id}">${esc(c.name)}<span>${c.count}</span></a></li>`).join('');
   const commit = INDEX.lore_commit ? INDEX.lore_commit.slice(0, 7) : null;
   document.getElementById('built').innerHTML = `Built ${new Date(INDEX.built_at).toLocaleDateString(undefined, { dateStyle: 'medium' })} from <a href="${INDEX.lore_repo}" target="_blank" rel="noopener">the lore repo</a>${commit ? ` at ${commit}` : ''}.`;
   window.addEventListener('hashchange', route);

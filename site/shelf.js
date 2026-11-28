@@ -280,9 +280,53 @@ export async function shelfView(main, h, selectedKey) {
       </div>`;
     history.replaceState(null, '', `#/stories/${it.key}`);
   }
+  // Desktop: hovering shows a card beside the item, and clicking opens it.
+  // Phones and tablets: tapping selects, and the strip at the top shows it.
+  const hoverMode = matchMedia('(hover: hover) and (pointer: fine) and (min-width: 901px)');
+  const tip = document.createElement('div');
+  tip.className = 'shelf-tip'; tip.hidden = true; tip.setAttribute('role', 'tooltip'); tip.id = 'shelfTip';
+  document.body.append(tip);
+  let tipFor = null;
+  const clip = (t, n) => (t && t.length > n ? `${t.slice(0, t.lastIndexOf(' ', n))}…` : t || '');
+  function showTip(el) {
+    const it = byKey.get(el.dataset.key);
+    if (!it || !hoverMode.matches) return;
+    tipFor = el;
+    document.getElementById('ghost').innerHTML = `<span class="split">${splitLetters(it.title)}</span>`;
+    tip.innerHTML = `
+      <p class="kind">${esc(it.label)}</p>
+      <strong>${esc(it.title)}</strong>
+      ${it.subtitle ? `<em>${esc(it.subtitle)}</em>` : ''}
+      ${it.details?.length ? `<span class="facts">${it.details.map(esc).join('. ')}.</span>` : ''}
+      ${it.blurb ? `<p>${esc(clip(it.blurb, 260))}</p>` : ''}
+      <span class="hint">${it.external ? `Click to ${esc(it.action.toLowerCase())}` : it.action === 'Read it here' ? 'Click to read it' : 'Click to open the entry'}</span>`;
+    tip.hidden = false;
+    el.setAttribute('aria-describedby', 'shelfTip');
+    const r = el.getBoundingClientRect(); const tw = tip.offsetWidth; const th = tip.offsetHeight;
+    let left = r.right + 14; if (left + tw > innerWidth - 12) left = r.left - tw - 14;
+    left = Math.max(12, left);
+    const top = Math.max(12, Math.min(innerHeight - th - 12, r.top + r.height / 2 - th / 2));
+    tip.style.left = `${left}px`; tip.style.top = `${top}px`;
+  }
+  function hideTip(el) { if (el && el !== tipFor) return; tip.hidden = true; tipFor?.removeAttribute('aria-describedby'); tipFor = null; }
+  library.addEventListener('pointerover', (ev) => { const el = ev.target.closest('.item'); if (el && el !== tipFor) showTip(el); });
+  library.addEventListener('pointerout', (ev) => { const el = ev.target.closest('.item'); if (el && !el.contains(ev.relatedTarget)) hideTip(el); });
+  library.addEventListener('focusin', (ev) => { const el = ev.target.closest('.item'); if (el) showTip(el); });
+  library.addEventListener('focusout', (ev) => { const el = ev.target.closest('.item'); if (el) hideTip(el); });
+  addEventListener('scroll', () => hideTip(), { passive: true });
+  const stopTip = () => { if (!location.hash.startsWith('#/stories')) { tip.remove(); removeEventListener('hashchange', stopTip); } };
+  addEventListener('hashchange', stopTip);
+
   library.addEventListener('click', (ev) => {
     const el = ev.target.closest('.item');
-    if (el && el !== selectedEl) select(el);
+    if (!el) return;
+    if (hoverMode.matches) {
+      const it = byKey.get(el.dataset.key); if (!it) return;
+      sound.book(); hideTip();
+      if (it.external) open(it.href, '_blank', 'noopener'); else location.hash = it.href;
+      return;
+    }
+    if (el !== selectedEl) select(el);
   });
   library.addEventListener('keydown', (ev) => {
     const all = [...library.querySelectorAll('.item')];
@@ -292,11 +336,12 @@ export async function shelfView(main, h, selectedKey) {
     if (step === undefined) return;
     ev.preventDefault();
     const target = all[Math.max(0, Math.min(all.length - 1, cur + step))];
-    select(target, { focus: true });
+    if (hoverMode.matches) target.focus(); else select(target, { focus: true });
     target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   });
 
   const first = (selectedKey && library.querySelector(`.item[data-key="${CSS.escape(selectedKey)}"]`)) || library.querySelector('.item');
-  if (first) requestAnimationFrame(() => select(first, { quiet: true }));
+  if (first && !hoverMode.matches) requestAnimationFrame(() => select(first, { quiet: true }));
+  if (first && hoverMode.matches) document.getElementById('ghost').innerHTML = `<span class="split">${splitLetters(byKey.get(first.dataset.key)?.title || '')}</span>`;
   library.dataset.ready = 'true';
 }

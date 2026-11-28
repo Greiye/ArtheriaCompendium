@@ -1,22 +1,27 @@
-// Long novels read as a printed book: two pages side by side, turned one leaf at a time.
+// Long novels read as a printed book: it lies closed on the desk, opens at its cover,
+// and is read two pages at a time, turned one leaf at a time, until the back cover.
 // The text is set into pages in the browser, so it fits whatever screen it is read on.
 // Each chapter (each heading in the novel's Markdown) opens on a fresh double page.
 
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 
 const ORNAMENT = '<svg class="orn" viewBox="0 0 120 12" aria-hidden="true"><path d="M0 6h48M72 6h48" stroke="currentColor" stroke-width=".8"/><path d="M60 1 65 6 60 11 55 6Z" fill="currentColor"/><circle cx="51" cy="6" r="1.4" fill="currentColor"/><circle cx="69" cy="6" r="1.4" fill="currentColor"/></svg>';
+const EMBLEM = '<svg class="emblem" viewBox="0 0 40 40" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.2"><path d="M20 2 38 20 20 38 2 20Z"/><path d="M20 10 30 20 20 30 10 20Z"/></g><circle cx="20" cy="20" r="2.4" fill="currentColor"/></svg>';
 
 // Split a paragraph's HTML into words and tags, so it can break across pages.
 const tokenize = (html) => html.match(/<[^>]+>|[^<\s]+\s*|\s+/g) || [];
-const VOID = /^<(br|img|hr|wbr)\b/i;
+const VOID_TAG = /^<(br|img|hr|wbr)\b/i;
 function openTags(tokens) {
   const stack = [];
   for (const t of tokens) {
-    if (!t.startsWith('<') || VOID.test(t) || t.endsWith('/>')) continue;
+    if (!t.startsWith('<') || VOID_TAG.test(t) || t.endsWith('/>')) continue;
     if (t.startsWith('</')) stack.pop(); else stack.push(t);
   }
   return stack;
 }
+
+// Pages that are part of the binding rather than the text
+const BINDING = new Set(['void', 'cover', 'endpaper', 'back-cover']);
 
 export async function bookView(main, h, id, startPage) {
   const { get, sound, esc, KIND, readingTime } = h;
@@ -40,12 +45,11 @@ export async function bookView(main, h, id, startPage) {
         <label class="tome-chapters">Chapter <select id="tomeChapter">${chapters.map((c, i) => `<option value="${i}">${esc(c.title)}</option>`).join('')}</select></label>
         <span class="tome-folio" id="tomeFolio" aria-live="polite"></span>
       </nav>
-      <div class="tome" id="tome">
-        <button type="button" class="turn prev" id="turnPrev" aria-label="Turn back a page">‹</button>
+      <div class="tome" id="tome" title="Turn pages with the arrow keys, by clicking a page, or by swiping">
         <div class="spread" id="spread"></div>
+        <button type="button" class="turn prev" id="turnPrev" aria-label="Turn back a page">‹</button>
         <button type="button" class="turn next" id="turnNext" aria-label="Turn to the next page">›</button>
       </div>
-      <p class="tome-hint">Turn the page with the arrow keys, by clicking a page, or by swiping.</p>
       <div class="tome-measure" id="tomeMeasure" aria-hidden="true"></div>
     </article>`;
 
@@ -55,19 +59,20 @@ export async function bookView(main, h, id, startPage) {
   const folio = document.getElementById('tomeFolio');
   const chapterSel = document.getElementById('tomeChapter');
 
-  let pages = []; let two = true; let pos = 0; let busy = false;
+  let pages = []; let two = true; let pos = 0; let busy = false; let contentsAt = 0;
 
-  // ---------- sizing ----------
+  // ---------- sizing: the book fills the reading area ----------
   function size() {
-    const avail = tome.clientWidth - 90;
-    two = avail >= 760;
-    let ph = Math.max(380, Math.min(innerHeight - 170, 960));
-    let pw = two ? Math.min(avail / 2, ph * 0.7) : Math.min(avail + 70, 640);
-    if (!two) ph = Math.max(420, Math.min(innerHeight - 190, pw * 1.55));
-    pw = Math.floor(pw); ph = Math.floor(ph);
-    const fs = Math.max(14, Math.min(19, pw / 30));
+    const width = tome.clientWidth;
+    two = width >= 760;
+    const top = tome.getBoundingClientRect().top + scrollY;
+    const ph = Math.floor(Math.max(380, innerHeight - top - 34));
+    const pw = Math.floor(two ? (width - 44) / 2 : Math.min(width - 26, 680));
+    const fs = Math.max(15, Math.min(22, Math.min(pw / 32, ph / 30)));
+    const pad = Math.round(Math.min(pw * 0.09, ph * 0.075, 90));
     for (const el of [tome, measure]) {
-      el.style.setProperty('--pw', `${pw}px`); el.style.setProperty('--ph', `${ph}px`); el.style.setProperty('--fs', `${fs.toFixed(1)}px`);
+      el.style.setProperty('--pw', `${pw}px`); el.style.setProperty('--ph', `${ph}px`);
+      el.style.setProperty('--fs', `${fs.toFixed(1)}px`); el.style.setProperty('--pad', `${pad}px`);
     }
     tome.classList.toggle('single', !two);
   }
@@ -80,8 +85,19 @@ export async function bookView(main, h, id, startPage) {
     const fits = () => body.scrollHeight <= body.clientHeight + 1;
     let chapterTitle = '';
     const flush = (cls = '') => { pages.push({ html: body.innerHTML, chapter: chapterTitle, cls }); body.innerHTML = ''; };
+    const binding = (cls, html = '') => pages.push({ cls, html, chapter: '' });
 
-    // title page and contents
+    // the front of the book: cover, endpaper, title, contents
+    if (two) binding('void');
+    binding('cover', `
+      <div class="cover-art">
+        <span class="cover-kind">${esc(KIND[b.kind] || 'A novel')}</span>
+        <h1>${esc(b.title)}</h1>
+        ${b.subtitle ? `<p>${esc(b.subtitle)}</p>` : ''}
+        ${EMBLEM}
+        <span class="cover-foot">Artheria</span>
+      </div>`);
+    binding('endpaper');
     pages.push({ cls: 'title-page', chapter: '', html: `
       <div class="tp">
         <p class="tp-kind">${esc(KIND[b.kind] || 'A novel')}</p>
@@ -91,6 +107,7 @@ export async function bookView(main, h, id, startPage) {
         ${front.map((f) => f.outerHTML).join('')}
         <p class="tp-time">${esc(readingTime(b.words))}</p>
       </div>` });
+    contentsAt = pages.length;
     pages.push({ cls: 'contents-page', chapter: '', html: '' });
 
     const place = (node) => {
@@ -121,7 +138,7 @@ export async function bookView(main, h, id, startPage) {
 
     chapters.forEach((ch, i) => {
       if (body.childElementCount) flush();
-      if (two && pages.length % 2 === 1) pages.push({ html: '', chapter: chapterTitle, cls: 'blank' });
+      if (two && pages.length % 2 === 1) pages.push({ html: `<div class="flourish">${ORNAMENT}</div>`, chapter: chapterTitle, cls: 'blank' });
       chapterTitle = ch.title;
       ch.start = pages.length;
       body.innerHTML = `<header class="chapter-open"><p class="chapter-kicker">${chapters.length > 1 ? `Chapter ${i + 1}` : 'Here the tale begins'}</p><h2>${esc(ch.title)}</h2>${ORNAMENT}</header>`;
@@ -133,8 +150,17 @@ export async function bookView(main, h, id, startPage) {
       }
       if (body.childElementCount) flush();
     });
-    pages[1].html = `<div class="toc"><h2>Contents</h2><ol>${chapters.map((c, i) => `
-      <li><button type="button" data-goto="${c.start}"><span>${esc(c.title)}</span><span class="dots"></span><span>${c.start + 1}</span></button></li>`).join('')}</ol></div>`;
+
+    // the back of the book: endpaper on the right, then the closed back cover
+    if (two && pages.length % 2 === 0) pages.push({ html: '', chapter: chapterTitle, cls: 'blank' });
+    binding('endpaper');
+    binding('back-cover', `<div class="cover-art back">${EMBLEM}<span class="cover-foot">Artheria</span></div>`);
+    if (two) binding('void');
+
+    const first = pages.findIndex((p) => !BINDING.has(p.cls));
+    pages.forEach((p, i) => { p.folio = BINDING.has(p.cls) || p.cls === 'blank' ? '' : String(i - first + 1); });
+    pages[contentsAt].html = `<div class="toc"><h2>Contents</h2><ol>${chapters.map((c) => `
+      <li><button type="button" data-goto="${c.start}"><span>${esc(c.title)}</span><span class="dots"></span><span>${pages[c.start].folio}</span></button></li>`).join('')}</ol></div>`;
     pages.forEach((p) => { const m = /data-b="(\d+)"/.exec(p.html); p.anchor = m ? Number(m[1]) : null; });
     measure.innerHTML = '';
   }
@@ -142,16 +168,33 @@ export async function bookView(main, h, id, startPage) {
   // ---------- drawing ----------
   const sheet = (i, side) => {
     const p = pages[i];
-    if (!p) return `<div class="sheet ${side} empty"></div>`;
-    const head = i < 2 || p.cls === 'blank' ? '' : side === 'left' ? esc(b.title) : esc(p.chapter);
-    return `<div class="sheet ${side} ${p.cls || ''}" data-i="${i}"><div class="sheet-head">${head}</div><div class="sheet-body">${p.html}</div><div class="sheet-foot">${i >= 2 && p.cls !== 'blank' ? i + 1 : ''}</div></div>`;
+    if (!p || p.cls === 'void') return `<div class="sheet ${side} void"></div>`;
+    if (BINDING.has(p.cls)) return `<div class="sheet ${side} ${p.cls}" data-i="${i}">${p.html}</div>`;
+    const plain = p.cls === 'blank' || p.cls === 'title-page' || p.cls === 'contents-page';
+    const head = plain ? '' : side === 'left' ? esc(b.title) : esc(p.chapter);
+    return `<div class="sheet ${side} ${p.cls || ''}" data-i="${i}"><div class="sheet-head">${head}</div><div class="sheet-body">${p.html}</div><div class="sheet-foot">${p.folio}</div></div>`;
   };
   const spreadStart = (i) => (two ? i - (i % 2) : i);
+  // a closed book sits in the middle of the desk, not on one half of it
+  const closedState = (start) => {
+    if (!two) return pages[start]?.cls === 'cover' ? 'closed-front' : pages[start]?.cls === 'back-cover' ? 'closed-back' : '';
+    if (pages[start]?.cls === 'void') return 'closed-front';
+    if (pages[start + 1]?.cls === 'void') return 'closed-back';
+    return '';
+  };
+  const setClosed = (start) => {
+    spread.classList.remove('closed-front', 'closed-back');
+    const c = closedState(start); if (c) spread.classList.add(c);
+  };
 
   function draw() {
+    setClosed(pos);
     spread.innerHTML = two ? sheet(pos, 'left') + sheet(pos + 1, 'right') : sheet(pos, 'single');
-    const last = two ? Math.min(pos + 2, pages.length) : pos + 1;
-    folio.textContent = two ? `Pages ${pos + 1}–${last} of ${pages.length}` : `Page ${pos + 1} of ${pages.length}`;
+    const shown = (two ? [pos, pos + 1] : [pos]).map((i) => pages[i]?.folio).filter(Boolean);
+    const total = pages.filter((p) => p.folio).length;
+    const state = closedState(pos);
+    folio.textContent = state === 'closed-front' ? 'The cover' : state === 'closed-back' ? 'The back cover'
+      : shown.length ? `${shown.length > 1 ? 'Pages' : 'Page'} ${shown.join('–')} of ${total}` : 'Front matter';
     const ch = chapters.reduce((k, c, i) => (c.start <= pos + (two ? 1 : 0) ? i : k), 0);
     chapterSel.value = String(ch);
     document.getElementById('turnPrev').disabled = pos === 0;
@@ -167,6 +210,7 @@ export async function bookView(main, h, id, startPage) {
     sound.page();
     if (reduce.matches) { pos = target; draw(); return; }
     busy = true;
+    setClosed(target);
     if (two) {
       spread.innerHTML = dir > 0
         ? sheet(pos, 'left') + sheet(target + 1, 'right') + `<div class="flipper fwd"><div class="face front">${sheet(pos + 1, 'right')}</div><div class="face back">${sheet(target, 'left')}</div></div>`
@@ -196,6 +240,8 @@ export async function bookView(main, h, id, startPage) {
     const go = ev.target.closest('[data-goto]');
     if (go) { goTo(Number(go.dataset.goto)); return; }
     if (ev.target.closest('a, button, select')) return;
+    const state = closedState(pos);
+    if (state) { flip(state === 'closed-front' ? 1 : -1); return; }
     const r = spread.getBoundingClientRect();
     flip(ev.clientX - r.left > r.width / 2 ? 1 : -1);
   });
@@ -211,14 +257,17 @@ export async function bookView(main, h, id, startPage) {
   };
   addEventListener('keydown', onKey);
 
-  // re-set the type when the window changes size, keeping your place
+  // re-set the type when the reading area changes size, keeping your place
   let resizeTimer = null;
   const onResize = () => {
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
       const anchor = pages[pos]?.anchor ?? pages[pos + 1]?.anchor;
+      const cls = pages[pos]?.cls; const nextCls = pages[pos + 1]?.cls;
       size(); paginate();
-      const at = anchor == null ? pos : Math.max(0, pages.findIndex((p) => p.anchor != null && p.anchor >= anchor));
+      let at;
+      if (anchor != null) at = Math.max(0, pages.findIndex((p) => p.anchor != null && p.anchor >= anchor));
+      else at = Math.max(0, pages.findIndex((p) => p.cls === nextCls || p.cls === cls));
       pos = spreadStart(at); draw();
     }, 250);
   };
