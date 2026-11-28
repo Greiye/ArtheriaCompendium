@@ -1,0 +1,21 @@
+{
+  "label": "Rare books of great renown",
+  "books": [
+    {
+      "id": "variegated",
+      "title": "Variegated",
+      "author": "Jason Roland",
+      "credit": "Lore by Michael Go",
+      "details": ["A novel of Ranlean", "21 chapters", "Kindle ebook"],
+      "blurb": "Aldos Podrigo is Unmorrowed: a boy with no mana in Ranlean, a city where mana is currency. At the Meridian Institute he finds a third language between magic and machinery, alchemy, and two friends, Bren Malric and Meli Salwen. It is the story of how the man the Kori tales know as Dr. Podrigo, the Rot Wizard, began.",
+      "link": "https://www.amazon.com/dp/B0FS38ZJWC",
+      "linkLabel": "Get it on Amazon",
+      "related": [
+        { "label": "Dr. Podrigo, the Rot Wizard", "href": "#/e/characters/dr-podrigo-the-rot-wizard" },
+        { "label": "The Meridian Institute", "href": "#/a/the-meridian-institute" },
+        { "label": "Kori: Vampiric Parasite", "href": "#/a/kori-vampiric-parasite" }
+      ],
+      "cover": { "base": "#2b2440", "veins": ["#7d5ab5", "#3f8f86", "#c9a253", "#8e2b1f"] }
+    }
+  ]
+}
