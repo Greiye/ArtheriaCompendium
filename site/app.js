@@ -1,3 +1,5 @@
+import { sound } from './sound.js';
+
 // Artheria Compendium reader. Everything it shows comes from the static API in ./api.
 
 const main = document.getElementById('main');
@@ -119,7 +121,7 @@ async function articleView(id) {
       <p class="crumbs"><a href="#/book">${esc(a.part)}</a>${parent ? ` / <a href="#/a/${parent.id}">${esc(parent.title)}</a>` : ''}</p>
       <h1>${esc(a.title)}</h1>
       <p class="kind">${a.attribution.length ? esc(a.attribution.join(', ')) : ''}</p>
-      <div class="prose">${a.html || '<p><em>This section has no text of its own.</em></p>'}</div>
+      <div class="prose opening">${a.html || '<p><em>This section has no text of its own.</em></p>'}</div>
       ${a.entities.length ? `<h2>Entries for this section</h2><ul class="links">${a.entities.map((r) => `<li><a href="#/e/${r.category}/${r.id}">${esc(r.name)}</a></li>`).join('')}</ul>` : ''}
       ${!a.full && a.children.length ? childList(a) : ''}
       <div class="meta">
@@ -200,15 +202,115 @@ async function sourceView(id) {
   main.querySelectorAll('.stacked .disagree').forEach((n) => { n.style.float = 'none'; n.style.width = 'auto'; n.style.margin = '0 0 1.75rem'; });
 }
 
-async function storiesView() {
-  const s = await get('stories.json');
+// ---------- the bookshelf ----------
+
+// Book cloth and the ink printed on it. Each book keeps the same cloth on every build.
+const CLOTH = [
+  ['#6e2a33', '#ecd2b4'], ['#2c5d57', '#e7dcbf'], ['#4b3878', '#e6dbff'], ['#8a6a1e', '#20190a'],
+  ['#233660', '#dcc78e'], ['#4b3a2d', '#e6d1aa'], ['#5b2442', '#f1d8cb'], ['#36414a', '#d9dfe4'],
+];
+const hash = (s) => [...s].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7);
+const KIND = { session: 'Session novel', story: 'Novel', tale: 'Tale from the lore book' };
+const readHref = (b) => (b.article ? `#/a/${b.article}` : `#/read/${b.id}`);
+const splitLetters = (text, step = 0) => {
+  let i = 0;
+  return esc(text).split(' ').map((w) => `<span class="w">${[...w.replace(/&[a-z#0-9]+;/g, (m) => `\u0000${m}\u0000`).split('\u0000')]
+    .flatMap((part) => (part.startsWith('&') ? [part] : [...part]))
+    .map((ch) => `<span style="--i:${i++ + step}">${ch}</span>`).join('')}</span>`).join(' ');
+};
+const readingTime = (words) => {
+  const min = Math.round(words / 230);
+  if (min < 2) return 'a couple of minutes to read';
+  if (min < 60) return `about ${min} minutes to read`;
+  const h = Math.round(min / 30) / 2;
+  return `about ${h} ${h === 1 ? 'hour' : 'hours'} to read`;
+};
+
+function bookHtml(b, i) {
+  const [cloth, ink] = CLOTH[hash(b.id) % CLOTH.length];
+  const depth = Math.round(Math.min(64, Math.max(18, 10 + Math.sqrt(b.words) / 2.2)));
+  const height = 14 + (hash(b.id + 'h') % 5) * 0.55;
+  return `
+    <button type="button" class="book" data-i="${i}" aria-pressed="false" aria-label="${esc(b.full_title)}"
+      style="--cloth:${cloth};--ink:${ink};--D:${depth}px;--H:${height}rem">
+      <span class="book-3d" aria-hidden="true">
+        <span class="face cover">
+          <span class="frame">
+            <span class="cover-kind">${esc(KIND[b.kind])}</span>
+            <span class="cover-title">${esc(b.title)}</span>
+            ${b.subtitle ? `<span class="cover-sub">${esc(b.subtitle)}</span>` : ''}
+            <svg class="cover-mark" viewBox="0 0 40 40"><path d="M20 3 37 20 20 37 3 20Z M20 11 29 20 20 29 11 20Z" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="20" cy="20" r="2" fill="currentColor"/></svg>
+          </span>
+        </span>
+        <span class="face spine"><span class="spine-title">${esc(b.title)}</span></span>
+        <span class="face pages"></span>
+        <span class="face top"></span>
+        <span class="face back"></span>
+      </span>
+    </button>`;
+}
+
+async function storiesView(selectedId) {
+  const { results: books } = await get('stories.json');
+  main.innerHTML = `
+    <article class="page shelf-intro">
+      <h1>The bookshelf</h1>
+      <p class="kind">Session novels kept in the lore repo, and the long tales told inside the lore book. Pick a book to take it off the shelf.</p>
+    </article>
+    <section class="library" aria-label="Books">
+      <div class="ghost" id="ghost" aria-hidden="true"></div>
+      <div class="shelf" id="shelf" role="group" aria-label="Bookshelf, use the arrow keys to move between books">
+        ${books.map(bookHtml).join('')}
+      </div>
+      <div class="plank" aria-hidden="true"></div>
+    </section>
+    <section class="book-detail page" id="detail" aria-live="polite"></section>`;
+
+  const shelf = document.getElementById('shelf');
+  const buttons = [...shelf.querySelectorAll('.book')];
+  const select = (i, { focus = false, scroll = true } = {}) => {
+    const b = books[i];
+    buttons.forEach((btn, k) => btn.setAttribute('aria-pressed', String(k === i)));
+    if (focus) buttons[i].focus({ preventScroll: true });
+    if (scroll) buttons[i].scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest', inline: 'center' });
+    document.getElementById('ghost').innerHTML = `<span class="split">${splitLetters(b.title)}</span>`;
+    document.getElementById('detail').innerHTML = `
+      <p class="kind">${esc(KIND[b.kind])}, ${readingTime(b.words)}</p>
+      <h2 class="detail-title split">${splitLetters(b.title)}</h2>
+      ${b.subtitle ? `<p class="detail-sub">${esc(b.subtitle)}</p>` : ''}
+      ${b.blurb ? `<p class="detail-blurb">${esc(b.blurb)}</p>` : ''}
+      <p class="detail-actions">
+        <a class="read" href="${readHref(b)}">Read it here</a>
+        <a href="${b.url}" target="_blank" rel="noopener">${b.kind === 'tale' ? 'See it in ARTHERIA.md' : 'See it in the lore repo'}</a>
+      </p>`;
+    history.replaceState(null, '', `#/stories/${b.id}`);
+  };
+  buttons.forEach((btn, i) => btn.addEventListener('click', () => { if (btn.getAttribute('aria-pressed') !== 'true') sound.book(); select(i); }));
+  shelf.addEventListener('keydown', (ev) => {
+    const cur = buttons.indexOf(document.activeElement);
+    if (cur < 0) return;
+    const next = { ArrowRight: cur + 1, ArrowLeft: cur - 1, Home: 0, End: buttons.length - 1 }[ev.key];
+    if (next === undefined) return;
+    ev.preventDefault();
+    sound.book();
+    select(Math.max(0, Math.min(buttons.length - 1, next)), { focus: true });
+  });
+  const start = Math.max(0, books.findIndex((b) => b.id === selectedId));
+  requestAnimationFrame(() => select(start, { scroll: Boolean(selectedId) }));
+}
+
+async function readView(id) {
+  const b = await get(`stories/${id}.json`);
   main.innerHTML = `
     <article class="page">
-      <h1>Stories and sessions</h1>
-      <p class="kind">Novels and session write-ups set in Artheria. They live in the lore repo and open on GitHub.</p>
-      <ul class="index">${s.results.map((x) => `
-        <li><h3><a href="${x.url}" target="_blank" rel="noopener">${esc(x.title)}</a></h3>
-        <p>${x.kind === 'story' ? 'Story' : 'Session novel'}, about ${Math.round(x.words / 1000)} thousand words</p></li>`).join('')}</ul>
+      <p class="crumbs"><a href="#/stories/${b.id}">The bookshelf</a></p>
+      <h1>${esc(b.title)}</h1>
+      <p class="kind">${b.subtitle ? `${esc(b.subtitle)}. ` : ''}${esc(KIND[b.kind])}, ${readingTime(b.words)}.</p>
+      <div class="prose reader opening">${b.html}</div>
+      <div class="meta">
+        <p><a href="${b.url}" target="_blank" rel="noopener">See it in the lore repo</a></p>
+        <p><a href="api/stories/${b.id}.json">This book as JSON</a></p>
+      </div>
     </article>`;
 }
 
@@ -298,6 +400,47 @@ document.getElementById('searchForm').addEventListener('submit', (ev) => {
 results.addEventListener('click', () => { results.hidden = true; input.value = ''; });
 document.addEventListener('click', (ev) => { if (!ev.target.closest('.search')) results.hidden = true; });
 
+// ---------- page turning ----------
+
+const trail = [];
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
+// Takes a picture of the current page before it changes, then turns it away
+// to reveal the new one underneath.
+function prepareTurn() {
+  const hash = location.hash || '#/';
+  const back = trail.length > 1 && trail[trail.length - 2] === hash;
+  if (back) trail.pop(); else trail.push(hash);
+  if (!main.querySelector('.page')) return null; // first load: nothing to turn
+
+  const r = main.getBoundingClientRect();
+  const layer = document.createElement('div');
+  layer.className = 'turn-layer';
+  layer.setAttribute('aria-hidden', 'true');
+  layer.style.left = `${r.left}px`;
+  layer.style.width = `${r.width}px`;
+  const leaf = document.createElement('div');
+  leaf.className = `turn-leaf ${back ? 'back' : 'fwd'}`;
+  const copy = main.cloneNode(true);
+  copy.removeAttribute('id');
+  copy.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
+  copy.style.top = `${r.top}px`;
+  copy.style.width = `${r.width}px`;
+  leaf.append(copy);
+  layer.append(leaf);
+
+  return {
+    play() {
+      sound.page();
+      if (reduceMotion.matches) return;
+      document.body.append(layer);
+      const done = () => layer.remove();
+      leaf.addEventListener('animationend', (ev) => { if (ev.target === leaf) done(); });
+      setTimeout(done, 1200);
+    },
+  };
+}
+
 // ---------- router ----------
 
 const rail = document.getElementById('rail');
@@ -306,9 +449,11 @@ toggle.addEventListener('click', () => { const open = rail.classList.toggle('ope
 
 async function route() {
   const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
+  const turn = prepareTurn();
   rail.classList.remove('open'); toggle.setAttribute('aria-expanded', 'false');
   document.querySelectorAll('.nav a').forEach((a) => a.removeAttribute('aria-current'));
-  const cur = document.querySelector(`.nav a[href="#/${parts.slice(0, parts[0] === 'e' ? 0 : 2).join('/')}"]`) ||
+  const cur = document.querySelector(`.nav a[href="#/${parts.slice(0, 2).join('/')}"]`) ||
+    document.querySelector(`.nav a[href="#/${parts[0] || ''}"]`) ||
     (parts[0] === 'e' ? document.querySelector(`.nav a[href="#/c/${parts[1]}"]`) : null);
   if (cur) cur.setAttribute('aria-current', 'page');
   try {
@@ -322,7 +467,8 @@ async function route() {
       case 'disagreements': await disagreementsView(parts[1]); break;
       case 'sources': await sourcesView(); break;
       case 's': await sourceView(parts[1]); break;
-      case 'stories': await storiesView(); break;
+      case 'stories': await storiesView(parts[1]); break;
+      case 'read': await readView(parts[1]); break;
       case 'api': await apiView(); break;
       default: throw new Error('not found');
     }
@@ -334,6 +480,7 @@ async function route() {
   }
   window.scrollTo(0, 0);
   main.focus({ preventScroll: true });
+  if (turn) turn.play();
 }
 
 (async function start() {
