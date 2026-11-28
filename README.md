@@ -9,7 +9,7 @@ copied pictures) into `dist/` here. Nothing is ever written back to the lore.
 
 ## What it builds
 
-- **The site**: places, peoples, characters, groups, gods, creatures, artifacts,
+- **The site**: an abbey library in walnut and parchment. A sealed entrance, page turns with sound, a 3D bookshelf of tales and session novels, and explorer mode for reading by night vision, candle, torch, lantern or magelight. Places, peoples, characters, groups, gods, creatures, artifacts,
   history and magic, plus every section of the lore book, a timeline, the
   narrators, and every "Sources disagree" note shown in the margin beside the
   text it argues about.
@@ -25,7 +25,7 @@ copied pictures) into `dist/` here. Nothing is ever written back to the lore.
 | `api/disagreements.json` | Every "Sources disagree" note and the narrators it cites |
 | `api/sources.json`, `api/sources/{id}.json` | The narrators and their leanings |
 | `api/names.json` | Canonical spellings and their variants |
-| `api/stories.json` | Stories and session novels |
+| `api/stories.json`, `api/stories/{id}.json` | The bookshelf: session novels (with full text) and the long tales inside the lore book |
 | `api/lore.json` | Everything in one file, for games that import the whole world |
 
 ## Using the lore in a game

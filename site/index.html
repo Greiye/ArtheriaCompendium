@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#2a1a10">
   <title>Artheria Compendium</title>
   <meta name="description" content="The world of Artheria, sorted into places, peoples, characters and history, with a JSON API for games.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -11,6 +12,35 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <div class="seal" id="seal" role="dialog" aria-modal="true" aria-labelledby="sealQuestion" aria-describedby="sealText">
+    <div class="seal-inner">
+      <svg class="ward" viewBox="0 0 400 400" aria-hidden="true">
+        <defs>
+          <path id="runeRing" d="M200 200m-158 0a158 158 0 1 1 316 0a158 158 0 1 1-316 0"/>
+          <radialGradient id="wardGlow"><stop offset="0" stop-color="#9cc6ff" stop-opacity=".45"/><stop offset="1" stop-color="#9cc6ff" stop-opacity="0"/></radialGradient>
+        </defs>
+        <circle cx="200" cy="200" r="195" fill="url(#wardGlow)"/>
+        <g class="ward-outer" fill="none" stroke="currentColor">
+          <circle cx="200" cy="200" r="178" stroke-width="1.5"/>
+          <circle cx="200" cy="200" r="140" stroke-width="1"/>
+          <text font-size="17" fill="currentColor" stroke="none" letter-spacing="7"><textPath href="#runeRing">ᚨᚱᛏᚺᛖᚱᛁᚨ ✦ ᛋᛖᚨᛚᛖᛞ ᛒᛃ ᚹᚨᚱᛞ ✦ ᚾᛟᚾᛖ ᛗᚨᛃ ᛈᚨᛋᛋ ✦ ᚱᛖᚨᛞ ᛒᛃ ᛚᛁᚷᚺᛏ ✦ ᚦᛖ ᛋᛏᛟᚱᛁᛖᛋ ᚹᚨᛁᛏ ✦</textPath></text>
+        </g>
+        <g class="ward-inner" fill="none" stroke="currentColor" stroke-width="1.2">
+          <path d="M200 70 312.6 265 87.4 265Z"/>
+          <path d="M200 330 87.4 135 312.6 135Z"/>
+          <circle cx="200" cy="200" r="64"/>
+          <path d="M200 160 240 200 200 240 160 200Z" fill="currentColor" fill-opacity=".15"/>
+          <circle cx="200" cy="200" r="6" fill="currentColor"/>
+        </g>
+      </svg>
+      <p class="seal-text" id="sealText">This Library has been sealed off, by the looks of it a great magician.<br>These books tell the stories of great heroes, and those soon to be.</p>
+      <p class="seal-question" id="sealQuestion">Do you enter?</p>
+      <div class="seal-actions">
+        <button type="button" data-enter="library">Enter the library</button>
+        <button type="button" data-enter="explorer" class="secondary">Enter by torchlight</button>
+      </div>
+    </div>
+  </div>
   <a class="skip" href="#main">Skip to content</a>
   <div class="shell">
     <header class="rail" id="rail">
@@ -31,15 +61,24 @@
             <li><a href="#/disagreements">Where sources disagree</a></li>
             <li><a href="#/sources">Narrators</a></li>
             <li><a href="#/book">The lore book</a></li>
-            <li><a href="#/stories">Stories and sessions</a></li>
+            <li><a href="#/stories">The bookshelf</a></li>
             <li><a href="#/api">API for games</a></li>
           </ul>
         </nav>
+        <button type="button" class="sound-toggle" id="explorerToggle" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c3 2.6 4.4 4.8 4.4 7A4.4 4.4 0 0 1 12 13.4 4.4 4.4 0 0 1 7.6 9C7.6 6.8 9 4.6 12 2Z" fill="currentColor"/><path d="M9.5 13.5h5l-1.6 8.5h-1.8Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+          <span>Explorer mode</span>
+        </button>
+        <button type="button" class="sound-toggle" id="soundToggle" aria-pressed="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4Z" fill="currentColor"/><path id="soundWaves" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          <span id="soundLabel">Page sounds on</span>
+        </button>
         <p class="built" id="built"></p>
       </div>
     </header>
     <main id="main" tabindex="-1"><p class="loading">Opening the book…</p></main>
   </div>
   <script src="app.js" type="module"></script>
+  <script src="explorer.js" type="module"></script>
 </body>
 </html>

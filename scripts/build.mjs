@@ -45,6 +45,7 @@ const plain = (s) => s
   .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
   .replace(/\[\^[^\]]+\]/g, '')
   .replace(/^>\s?/gm, '')
+  .replace(/\\([-()[\]*_.#!+])/g, '$1')
   .replace(/[*_`]/g, '')
   .replace(/\s+/g, ' ')
   .trim();
@@ -102,7 +103,13 @@ function makeMarked() {
           const a = articleBySlug.get(href.slice(1));
           return a ? `<a href="#/a/${a.id}">${inner}</a>` : inner;
         }
-        if (!/^[a-z]+:/i.test(href)) return `<a href="${REPO_URL}/blob/main/${href}" target="_blank" rel="noopener">${inner}</a>`;
+        if (!/^[a-z]+:/i.test(href)) {
+          const rel = href.replace(/^(\.\.\/|\.\/)+/, '');
+          const toMaster = /^ARTHERIA\.md#(.+)$/.exec(rel);
+          const a = toMaster && articleBySlug.get(toMaster[1]);
+          if (a) return `<a href="#/a/${a.id}">${inner}</a>`;
+          return `<a href="${REPO_URL}/blob/main/${rel}" target="_blank" rel="noopener">${inner}</a>`;
+        }
         return `<a href="${href}" target="_blank" rel="noopener"${title ? ` title="${title}"` : ''}>${inner}</a>`;
       },
       blockquote({ tokens }) {
@@ -425,18 +432,42 @@ for (const e of entities) {
 
 // ---------- stories and sessions ----------
 
+// The shelf holds two kinds of book: novels kept as their own files in the lore
+// repo (stories/, sessions/), and the long tales told inside ARTHERIA.md itself.
+const splitTitle = (t) => {
+  const i = t.indexOf(':');
+  return i > 0 ? { title: t.slice(0, i).trim(), subtitle: t.slice(i + 1).trim() } : { title: t, subtitle: null };
+};
+const firstParagraph = (md) => md.split(/\n\s*\n/).map((p) => p.trim())
+  .find((p) => p && !p.startsWith('#') && !p.startsWith('>') && !p.startsWith('!') && !/^\*[^*].*\*$/.test(p) && plain(p).length > 60) || '';
+const blurb = (md, n = 320) => { const p = plain(firstParagraph(md)); return p.length > n ? `${p.slice(0, p.lastIndexOf(' ', n))}…` : p; };
+
 const stories = [];
+const storyHtml = new Map();
 for (const dir of ['stories', 'sessions']) {
   const d = path.join(LORE, dir);
   if (!fs.existsSync(d)) continue;
-  for (const f of fs.readdirSync(d).filter((f) => f.endsWith('.md'))) {
-    const body = fs.readFileSync(path.join(d, f), 'utf8');
+  for (const f of fs.readdirSync(d).filter((f) => f.endsWith('.md')).sort()) {
+    const body = fs.readFileSync(path.join(d, f), 'utf8').replace(/\r\n/g, '\n');
     const t = /^#\s+(.+)$/m.exec(body);
+    const full = t ? clean(t[1]) : f.replace(/\.md$/, '').replace(/-/g, ' ');
+    const id = slug(f.replace(/\.md$/, ''));
+    const withoutTitle = t ? body.replace(t[0], '') : body;
+    storyHtml.set(id, render(withoutTitle));
     stories.push({
-      id: slug(f.replace(/\.md$/, '')), title: t ? clean(t[1]) : f.replace(/\.md$/, ''), kind: dir === 'stories' ? 'story' : 'session',
-      words: plain(body).split(' ').length, path: `${dir}/${f}`, url: `${REPO_URL}/blob/main/${dir}/${f}`,
+      id, full_title: full, ...splitTitle(full), kind: dir === 'stories' ? 'story' : 'session',
+      words: plain(body).split(' ').length, blurb: blurb(withoutTitle), article: null,
+      path: `${dir}/${f}`, url: `${REPO_URL}/blob/main/${dir}/${f}`,
     });
   }
+}
+const talesParent = articles.find((a) => a.title.startsWith('History and Lore'));
+for (const a of articles.filter((x) => talesParent && x.parent === talesParent.id && x.words >= 300)) {
+  stories.push({
+    id: `tale-${a.id}`, full_title: a.title, ...splitTitle(a.title), kind: 'tale',
+    words: a.words, blurb: blurb(lines.slice(a.line + 1, a.end).join('\n')), article: a.id,
+    path: MASTER, url: a.source.url,
+  });
 }
 
 // ---------- write ----------
@@ -478,6 +509,7 @@ write('sources.json', { count: sources.length, results: sources.map(({ keys, ...
 for (const { keys, ...s } of sources) write(`sources/${s.id}.json`, { ...s, disagreements: disagreements.filter((d) => d.sources.includes(s.id)).map(dPub) });
 write('names.json', { count: names.length, results: names.map(({ variants_md, ...n }) => n) });
 write('stories.json', { count: stories.length, results: stories });
+for (const s of stories.filter((x) => storyHtml.has(x.id))) write(`stories/${s.id}.json`, { ...s, html: storyHtml.get(s.id) });
 write('timeline.json', {
   events: entities.filter((e) => e.category === 'history').sort((a, b) => a.order - b.order)
     .map((e) => ({ id: e.id, name: e.name, era: e.era, step: e.step || null, summary: e.summary, url: `${BASE}/api/history/${e.id}.json` })),
