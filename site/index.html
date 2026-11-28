@@ -12,27 +12,10 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div class="seal" id="seal" role="dialog" aria-modal="true" aria-labelledby="sealQuestion" aria-describedby="sealText">
-    <div class="seal-inner">
-      <svg class="ward" viewBox="0 0 400 400" aria-hidden="true">
-        <defs>
-          <path id="runeRing" d="M200 200m-158 0a158 158 0 1 1 316 0a158 158 0 1 1-316 0"/>
-          <radialGradient id="wardGlow"><stop offset="0" stop-color="#9cc6ff" stop-opacity=".45"/><stop offset="1" stop-color="#9cc6ff" stop-opacity="0"/></radialGradient>
-        </defs>
-        <circle cx="200" cy="200" r="195" fill="url(#wardGlow)"/>
-        <g class="ward-outer" fill="none" stroke="currentColor">
-          <circle cx="200" cy="200" r="178" stroke-width="1.5"/>
-          <circle cx="200" cy="200" r="140" stroke-width="1"/>
-          <text font-size="17" fill="currentColor" stroke="none" letter-spacing="7"><textPath href="#runeRing">ᚨᚱᛏᚺᛖᚱᛁᚨ ✦ ᛋᛖᚨᛚᛖᛞ ᛒᛃ ᚹᚨᚱᛞ ✦ ᚾᛟᚾᛖ ᛗᚨᛃ ᛈᚨᛋᛋ ✦ ᚱᛖᚨᛞ ᛒᛃ ᛚᛁᚷᚺᛏ ✦ ᚦᛖ ᛋᛏᛟᚱᛁᛖᛋ ᚹᚨᛁᛏ ✦</textPath></text>
-        </g>
-        <g class="ward-inner" fill="none" stroke="currentColor" stroke-width="1.2">
-          <path d="M200 70 312.6 265 87.4 265Z"/>
-          <path d="M200 330 87.4 135 312.6 135Z"/>
-          <circle cx="200" cy="200" r="64"/>
-          <path d="M200 160 240 200 200 240 160 200Z" fill="currentColor" fill-opacity=".15"/>
-          <circle cx="200" cy="200" r="6" fill="currentColor"/>
-        </g>
-      </svg>
+  <div class="gate" id="seal" role="dialog" aria-modal="true" aria-labelledby="sealQuestion" aria-describedby="sealText">
+    <div class="gate-mist" aria-hidden="true"></div>
+    <div class="gate-stage" id="gateStage"></div>
+    <div class="gate-copy">
       <p class="seal-text" id="sealText">This Library has been sealed off, by the looks of it a great magician.<br>These books tell the stories of great heroes, and those soon to be.</p>
       <p class="seal-question" id="sealQuestion">Do you enter?</p>
       <div class="seal-actions">
@@ -78,7 +61,9 @@
     </header>
     <main id="main" tabindex="-1"><p class="loading">Opening the book…</p></main>
   </div>
+  <p class="credit">Directed by Michael Go</p>
   <script src="app.js" type="module"></script>
   <script src="explorer.js" type="module"></script>
+  <script src="gate.js" type="module"></script>
 </body>
 </html>

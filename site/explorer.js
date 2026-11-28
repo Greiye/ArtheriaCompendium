@@ -1,4 +1,4 @@
-// The sealed entrance and explorer mode: reading the library by the light you carry.
+// Explorer mode: reading the library by the light you carry.
 
 import { sound } from './sound.js';
 
@@ -9,11 +9,11 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 // radius: size of the lit circle (px, scaled down on small screens)
 // flicker: how much the flame breathes; speed: how fast
 const LIGHTS = {
-  night:     { name: 'Night vision', hint: 'Genetic night vision: everything, in green', radius: 0, flicker: 0, speed: 0 },
-  candle:    { name: 'Candle', hint: 'A weak, wavering flame', radius: 120, flicker: 0.16, speed: 1.7, tint: 'rgba(255, 150, 60, .55)' },
-  torch:     { name: 'Torch', hint: 'A burning torch', radius: 210, flicker: 0.09, speed: 1.2, tint: 'rgba(255, 140, 50, .5)' },
-  lantern:   { name: 'Lantern', hint: 'A strong, steady lantern flame', radius: 330, flicker: 0.05, speed: 0.9, tint: 'rgba(255, 200, 110, .45)' },
-  magelight: { name: 'Magelight', hint: 'A strong blue arcane flame', radius: 360, flicker: 0.025, speed: 0.4, tint: 'rgba(120, 165, 255, .95)' },
+  night:     { name: 'Night vision', hint: 'Genetic night vision: everything, in pale violet', radius: 0, flicker: 0, speed: 0 },
+  candle:    { name: 'Candle', hint: 'A weak, wavering flame', radius: 240, flicker: 0.16, speed: 1.7, tint: 'rgba(255, 150, 60, .55)' },
+  torch:     { name: 'Torch', hint: 'A burning torch', radius: 420, flicker: 0.09, speed: 1.2, tint: 'rgba(255, 140, 50, .5)' },
+  lantern:   { name: 'Lantern', hint: 'A strong, steady lantern flame', radius: 660, flicker: 0.05, speed: 0.9, tint: 'rgba(255, 200, 110, .45)' },
+  magelight: { name: 'Magelight', hint: 'A strong blue arcane flame', radius: 720, flicker: 0.025, speed: 0.4, tint: 'rgba(120, 165, 255, .95)' },
 };
 const ORDER = ['night', 'candle', 'torch', 'lantern', 'magelight'];
 
@@ -83,8 +83,20 @@ function setLight(k, { quiet = false } = {}) {
   paint();
   if (!quiet) sound.ignite(k);
 }
-function setExplorer(on, { quiet = false } = {}) {
+const flash = document.createElement('div');
+flash.className = 'hall-flash';
+flash.setAttribute('aria-hidden', 'true');
+document.body.append(flash);
+
+export function currentLight() { return state.light; }
+export function setExplorer(on, { quiet = false } = {}) {
+  const wasOn = state.on;
   state.on = on;
+  if (wasOn && !on && !quiet) {
+    flash.classList.remove('go');
+    void flash.offsetWidth; // restart the animation
+    flash.classList.add('go');
+  }
   localStorage.setItem('artheria-explorer', on ? 'on' : 'off');
   paint();
   if (on && !quiet) sound.ignite(state.light);
@@ -141,44 +153,50 @@ function frame(now) {
       el.style.setProperty('--y', `${(state.y + jy).toFixed(1)}px`);
       el.style.setProperty('--r', `${r.toFixed(1)}px`);
     }
+    if (state.light === 'magelight' && !reduceMotion.matches) moveMotes(t, r);
   }
   requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
-paint();
 
-// ---------- the sealed entrance ----------
+// ---------- magelight motes ----------
+// Small lights that wander in orbits around the flame and trail behind it.
+// Each is only a little brighter than the light around it.
 
-const seal = document.getElementById('seal');
-if (seal) {
-  if (sessionStorage.getItem('artheria-entered') === 'yes') {
-    seal.remove();
-  } else {
-    document.body.classList.add('sealed');
-    const first = seal.querySelector('button');
-    first?.focus();
-    seal.addEventListener('keydown', (ev) => {
-      if (ev.key !== 'Tab') return; // keep focus inside the dialog
-      const btns = [...seal.querySelectorAll('button')];
-      const i = btns.indexOf(document.activeElement);
-      if (ev.shiftKey && i <= 0) { ev.preventDefault(); btns[btns.length - 1].focus(); }
-      else if (!ev.shiftKey && i === btns.length - 1) { ev.preventDefault(); btns[0].focus(); }
-    });
-    seal.addEventListener('click', (ev) => {
-      const b = ev.target.closest('button[data-enter]');
-      if (!b) return;
-      sessionStorage.setItem('artheria-entered', 'yes');
-      sound.seal();
-      if (b.dataset.enter === 'explorer') setExplorer(true, { quiet: true });
-      else setExplorer(false, { quiet: true });
-      seal.classList.add('breaking');
-      const finish = () => {
-        seal.remove();
-        document.body.classList.remove('sealed');
-        document.getElementById('main')?.focus({ preventScroll: true });
-        if (b.dataset.enter === 'explorer') setTimeout(() => sound.ignite(state.light), 150);
-      };
-      setTimeout(finish, reduceMotion.matches ? 50 : 1500);
-    });
+const motesLayer = document.createElement('div');
+motesLayer.className = 'motes';
+motesLayer.setAttribute('aria-hidden', 'true');
+document.body.append(motesLayer);
+const motes = Array.from({ length: 8 }, () => {
+  const el = document.createElement('span');
+  const size = 14 + Math.random() * 22;
+  el.style.width = el.style.height = `${size.toFixed(0)}px`;
+  el.style.marginLeft = el.style.marginTop = `${(-size / 2).toFixed(0)}px`;
+  motesLayer.append(el);
+  return {
+    el,
+    x: state.x, y: state.y,
+    orbit: 0.18 + Math.random() * 0.55,      // share of the light's radius
+    angle: Math.random() * Math.PI * 2,
+    spin: (0.25 + Math.random() * 0.6) * (Math.random() < 0.5 ? -1 : 1),
+    wobble: Math.random() * 9,
+    lag: 0.035 + Math.random() * 0.06,       // how slowly it follows
+    tilt: 0.55 + Math.random() * 0.45,       // squash the orbit into an ellipse
+    last: performance.now() / 1000,
+  };
+});
+
+function moveMotes(t, r) {
+  for (const m of motes) {
+    const dt = Math.min(0.05, t - m.last); m.last = t;
+    m.angle += m.spin * dt * (1 + 0.6 * Math.sin(t * 0.7 + m.wobble));
+    const reach = r * m.orbit * (1 + 0.25 * Math.sin(t * 0.9 + m.wobble * 2));
+    const gx = state.x + Math.cos(m.angle) * reach;
+    const gy = state.y + Math.sin(m.angle) * reach * m.tilt + Math.sin(t * 1.3 + m.wobble) * 12;
+    m.x += (gx - m.x) * m.lag * 2;
+    m.y += (gy - m.y) * m.lag * 2;
+    m.el.style.transform = `translate(${m.x.toFixed(1)}px, ${m.y.toFixed(1)}px)`;
+    m.el.style.opacity = (0.75 + 0.25 * Math.sin(t * 2.1 + m.wobble)).toFixed(2);
   }
 }
+requestAnimationFrame(frame);
+paint();

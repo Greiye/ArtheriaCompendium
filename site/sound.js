@@ -108,6 +108,126 @@ export const sound = (() => {
     src.connect(f).connect(g).connect(c.destination); src.start(t); src.stop(t + dur);
   }
 
-  return { page, book, seal, ignite };
+  // ----- the gate -----
+
+  // Brown noise: deep and rough, the body of moving stone.
+  const brown = (c, seconds) => {
+    const buf = c.createBuffer(1, Math.ceil(c.sampleRate * seconds), c.sampleRate);
+    const d = buf.getChannelData(0);
+    let last = 0; let grit = 1; let target = 1;
+    for (let i = 0; i < d.length; i++) {
+      if (i % 900 === 0) target = 0.35 + Math.random() * 0.9; // stone catching and releasing
+      grit += (target - grit) * 0.004;
+      last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02;
+      d[i] = last * 3.2 * grit;
+    }
+    return buf;
+  };
+  const clink = (c, t, freq, vol, decay = 0.35) => {
+    [1, 2.76, 5.4].forEach((m, k) => {
+      const o = c.createOscillator(); o.type = 'sine'; o.frequency.value = freq * m;
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol / (k + 1), t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + decay / (k * 0.6 + 1));
+      o.connect(g).connect(c.destination); o.start(t); o.stop(t + decay + 0.05);
+    });
+  };
+
+  // The runes' hum: two close tones beating slowly, with a shimmer that breathes.
+  // Returns a stop function. Waits for the browser to allow sound if it must.
+  function hum() {
+    let nodes = null; let stopped = false;
+    const start = () => {
+      if (stopped || nodes) return;
+      const c = on && audio(); if (!c) return;
+      const t = c.currentTime;
+      const out = c.createGain(); out.gain.setValueAtTime(0.0001, t); out.gain.exponentialRampToValueAtTime(0.055, t + 2.5);
+      const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900;
+      lp.connect(out).connect(c.destination);
+      const oscs = [[73.4, 'sine', 1], [73.9, 'sine', 0.9], [146.8, 'triangle', 0.25], [587, 'sine', 0.06], [881, 'sine', 0.035]].map(([f, type, v]) => {
+        const o = c.createOscillator(); o.type = type; o.frequency.value = f;
+        const g = c.createGain(); g.gain.value = v; o.connect(g).connect(lp); o.start(); return o;
+      });
+      const lfo = c.createOscillator(); lfo.frequency.value = 0.22;
+      const depth = c.createGain(); depth.gain.value = 0.018;
+      lfo.connect(depth).connect(out.gain); lfo.start();
+      nodes = { c, out, oscs: [...oscs, lfo] };
+    };
+    const kick = () => { start(); if (nodes) { removeEventListener('pointerdown', kick, true); removeEventListener('keydown', kick, true); } };
+    start();
+    if (!nodes) { addEventListener('pointerdown', kick, true); addEventListener('keydown', kick, true); }
+    return (fade = 1.5) => {
+      stopped = true;
+      removeEventListener('pointerdown', kick, true); removeEventListener('keydown', kick, true);
+      if (!nodes) return;
+      const { c, out, oscs } = nodes; const t = c.currentTime;
+      out.gain.cancelScheduledValues(t); out.gain.setValueAtTime(Math.max(out.gain.value, 0.0001), t);
+      out.gain.exponentialRampToValueAtTime(0.0001, t + fade);
+      oscs.forEach((o) => o.stop(t + fade + 0.1));
+    };
+  }
+
+  // Key in the padlock: two ratchet clicks, then the shackle snapping free.
+  function unlock() {
+    const c = on && audio(); if (!c) return;
+    const t = c.currentTime + 0.01;
+    [0, 0.11, 0.2].forEach((dt, k) => {
+      const s = c.createBufferSource(); s.buffer = noise(c, 0.04, 0.3);
+      const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 3200 + k * 600; bp.Q.value = 6;
+      const g = c.createGain(); g.gain.setValueAtTime(0.5, t + dt); g.gain.exponentialRampToValueAtTime(0.0001, t + dt + 0.04);
+      s.connect(bp).connect(g).connect(c.destination); s.start(t + dt); s.stop(t + dt + 0.05);
+    });
+    clink(c, t + 0.34, 1180, 0.16, 0.5);
+    clink(c, t + 0.36, 1730, 0.08, 0.3);
+  }
+
+  // The lock and chains falling onto stone.
+  function lockDrop(delay = 0.55) {
+    const c = on && audio(); if (!c) return;
+    const t = c.currentTime + delay;
+    clink(c, t, 410, 0.3, 0.8);
+    const thud = c.createOscillator(); thud.type = 'sine';
+    thud.frequency.setValueAtTime(120, t); thud.frequency.exponentialRampToValueAtTime(45, t + 0.25);
+    const tg = c.createGain(); tg.gain.setValueAtTime(0.0001, t); tg.gain.exponentialRampToValueAtTime(0.35, t + 0.008); tg.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+    thud.connect(tg).connect(c.destination); thud.start(t); thud.stop(t + 0.35);
+    for (let k = 0; k < 9; k++) clink(c, t - 0.25 + k * 0.045 + Math.random() * 0.02, 2200 + Math.random() * 1600, 0.05, 0.12);
+    clink(c, t + 0.22, 520, 0.12, 0.4);
+  }
+
+  // Two stone doors grinding apart, loud, then settling with a thud.
+  function grind(duration = 2.6, delay = 0) {
+    const c = on && audio(); if (!c) return;
+    const t = c.currentTime + delay;
+    const src = c.createBufferSource(); src.buffer = brown(c, duration + 0.3);
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 650;
+    const rumble = c.createBiquadFilter(); rumble.type = 'peaking'; rumble.frequency.value = 90; rumble.gain.value = 9;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.85, t + 0.35);
+    g.gain.setValueAtTime(0.85, t + duration - 0.5); g.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+    src.connect(lp).connect(rumble).connect(g).connect(c.destination); src.start(t); src.stop(t + duration + 0.2);
+    // grit scraping between the slabs
+    const grit = c.createBufferSource(); grit.buffer = noise(c, duration, 0.06);
+    const hp = c.createBiquadFilter(); hp.type = 'bandpass'; hp.frequency.value = 1500; hp.Q.value = 0.8;
+    const gg = c.createGain(); gg.gain.setValueAtTime(0.0001, t); gg.gain.exponentialRampToValueAtTime(0.08, t + 0.4); gg.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+    grit.connect(hp).connect(gg).connect(c.destination); grit.start(t); grit.stop(t + duration);
+    // the doors coming to rest
+    const end = t + duration - 0.05;
+    const o = c.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(70, end); o.frequency.exponentialRampToValueAtTime(32, end + 0.5);
+    const og = c.createGain(); og.gain.setValueAtTime(0.0001, end); og.gain.exponentialRampToValueAtTime(0.5, end + 0.02); og.gain.exponentialRampToValueAtTime(0.0001, end + 0.6);
+    o.connect(og).connect(c.destination); o.start(end); o.stop(end + 0.65);
+  }
+
+  // Air rushing past as the view moves into the hall.
+  function whoosh(duration = 1.8) {
+    const c = on && audio(); if (!c) return;
+    const t = c.currentTime + 0.01;
+    const s = c.createBufferSource(); s.buffer = noise(c, duration, 0);
+    const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.7;
+    bp.frequency.setValueAtTime(250, t); bp.frequency.exponentialRampToValueAtTime(1800, t + duration);
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16, t + duration * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+    s.connect(bp).connect(g).connect(c.destination); s.start(t); s.stop(t + duration);
+  }
+
+  return { page, book, seal, ignite, hum, unlock, lockDrop, grind, whoosh };
 })();
 
