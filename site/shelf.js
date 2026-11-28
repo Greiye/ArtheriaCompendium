@@ -34,6 +34,13 @@ export async function shelfView(main, h, selectedKey) {
   const { get, sound, esc, CLOTH, hash, KIND, splitLetters, readingTime } = h;
   const [stories, index] = await Promise.all([get('stories.json'), get('index.json')]);
   const lists = await Promise.all(index.categories.map((c) => get(`${c.id}.json`)));
+  // rare books chosen by hand (site/featured.json), shown face out on the top shelf
+  const featured = await fetch('featured.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const rare = (featured?.books || []).map((b) => ({
+    key: `featured~${b.id}`, shape: 'featured', title: b.title, subtitle: `by ${b.author}${b.credit ? `. ${b.credit}` : ''}`,
+    label: 'A rare book of great renown', blurb: b.blurb, details: b.details || [],
+    href: b.link, external: true, action: b.linkLabel || 'Find the book', links: b.related || [], cover: b.cover || {}, author: b.author,
+  }));
 
   // everything that can sit on a shelf
   const items = [
@@ -53,6 +60,28 @@ export async function shelfView(main, h, selectedKey) {
   main.innerHTML = `
     <section class="library" aria-label="The library shelves">
       <div class="ghost-wrap" aria-hidden="true"><div class="ghost" id="ghost"></div></div>
+      ${rare.length ? `
+      <div class="featured-row">
+        <div class="shelf featured" role="group" aria-label="${esc(featured.label)}">
+          ${rare.map((b) => {
+            const v = b.cover.veins || ['#7d5ab5', '#3f8f86', '#c9a253', '#8e2b1f'];
+            return `
+            <button type="button" class="item item-featured" data-key="${esc(b.key)}" aria-pressed="false" aria-label="${esc(b.title)}, by ${esc(b.author)}"
+              style="--base:${b.cover.base || '#2b2440'};--v1:${v[0]};--v2:${v[1]};--v3:${v[2]};--v4:${v[3] || v[0]}">
+              <span class="fcover" aria-hidden="true">
+                <span class="flabel">
+                  <span class="f-kind">A rare book</span>
+                  <span class="f-title">${esc(b.title)}</span>
+                  <svg class="f-orn" viewBox="0 0 60 10"><path d="M0 5h24M36 5h24" stroke="currentColor" stroke-width=".8"/><path d="M30 1 34 5 30 9 26 5Z" fill="currentColor"/></svg>
+                  <span class="f-author">${esc(b.author)}</span>
+                </span>
+              </span>
+              <span class="stand" aria-hidden="true"></span>
+            </button>`;
+          }).join('')}
+        </div>
+        <div class="plank featured-plank"><span class="plaque">${esc(featured.label)}</span></div>
+      </div>` : ''}
       <div class="rows" id="rows"></div>
       <div class="rows-end" id="rowsEnd" aria-hidden="true"></div>
     </section>
@@ -225,7 +254,7 @@ export async function shelfView(main, h, selectedKey) {
   addEventListener('hashchange', stopIfLeft);
 
   // ---------- choosing something ----------
-  const byKey = new Map(items.map((it) => [it.key, it]));
+  const byKey = new Map([...rare, ...items].map((it) => [it.key, it]));
   function select(el, { focus = false, quiet = false } = {}) {
     const it = byKey.get(el.dataset.key);
     if (!it) return;
@@ -241,20 +270,22 @@ export async function shelfView(main, h, selectedKey) {
         ${it.subtitle ? `<p class="detail-sub">${esc(it.subtitle)}</p>` : ''}
       </div>
       <div class="detail-body">
+        ${it.details?.length ? `<p class="detail-facts">${it.details.map(esc).join('. ')}.</p>` : ''}
         ${it.blurb ? `<p class="detail-blurb">${esc(it.blurb.length > 360 ? `${it.blurb.slice(0, it.blurb.lastIndexOf(' ', 360))}…` : it.blurb)}</p>` : ''}
         <p class="detail-actions">
-          <a class="read" href="${it.href}">${it.action}</a>
+          <a class="read" href="${esc(it.href)}"${it.external ? ' target="_blank" rel="noopener"' : ''}>${esc(it.action)}</a>
+          ${(it.links || []).map((l) => `<a href="${esc(l.href)}">${esc(l.label)}</a>`).join('')}
           ${it.source ? `<a href="${it.source}" target="_blank" rel="noopener">${it.sourceLabel}</a>` : ''}
         </p>
       </div>`;
     history.replaceState(null, '', `#/stories/${it.key}`);
   }
-  rowsEl.addEventListener('click', (ev) => {
+  library.addEventListener('click', (ev) => {
     const el = ev.target.closest('.item');
     if (el && el !== selectedEl) select(el);
   });
-  rowsEl.addEventListener('keydown', (ev) => {
-    const all = [...rowsEl.querySelectorAll('.item')];
+  library.addEventListener('keydown', (ev) => {
+    const all = [...library.querySelectorAll('.item')];
     const cur = all.indexOf(document.activeElement);
     if (cur < 0) return;
     const step = { ArrowRight: 1, ArrowLeft: -1 }[ev.key];
@@ -265,7 +296,7 @@ export async function shelfView(main, h, selectedKey) {
     target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   });
 
-  const first = (selectedKey && rowsEl.querySelector(`.item[data-key="${CSS.escape(selectedKey)}"]`)) || rowsEl.querySelector('.item');
+  const first = (selectedKey && library.querySelector(`.item[data-key="${CSS.escape(selectedKey)}"]`)) || library.querySelector('.item');
   if (first) requestAnimationFrame(() => select(first, { quiet: true }));
   library.dataset.ready = 'true';
 }

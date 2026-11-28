@@ -813,3 +813,79 @@ body.exploring[data-light="magelight"] .motes { display: block; }
 
 /* a word from the mages on the gate */
 .gate-note { margin: 1.1rem auto 0; max-width: 34rem; font-size: .9rem; font-style: italic; line-height: 1.45; color: rgba(239, 230, 210, .72); }
+
+/* ---------- the featured shelf: rare books, covers out ---------- */
+
+.featured-row { position: relative; z-index: 1; margin-bottom: .75rem; }
+.shelf.featured { justify-content: center; gap: 2.5rem; min-height: 21rem; padding-top: 2.5rem; }
+.item-featured {
+  display: flex; flex-direction: column; align-items: center;
+  width: auto; transform-origin: 50% 100%;
+  transition: transform .4s cubic-bezier(.2, .7, .2, 1);
+}
+.fcover {
+  position: relative; display: block;
+  width: 10.5rem; height: 15rem; border-radius: 2px 6px 6px 2px;
+  transform: perspective(900px) rotateY(-14deg) rotateX(3deg);
+  /* marbled boards, streaked in the book's colours */
+  background:
+    radial-gradient(ellipse 60% 18% at 20% 18%, var(--v1), transparent 70%),
+    radial-gradient(ellipse 45% 14% at 75% 30%, var(--v2), transparent 70%),
+    radial-gradient(ellipse 70% 12% at 40% 52%, var(--v3), transparent 70%),
+    radial-gradient(ellipse 50% 16% at 80% 72%, var(--v4), transparent 70%),
+    radial-gradient(ellipse 65% 14% at 25% 86%, var(--v2), transparent 70%),
+    repeating-linear-gradient(118deg, rgba(255, 255, 255, .06) 0 3px, transparent 3px 11px),
+    var(--grain),
+    var(--base);
+  box-shadow:
+    inset 9px 0 10px -4px rgba(0, 0, 0, .55), inset -2px 0 0 rgba(255, 255, 255, .15),
+    0 18px 24px rgba(0, 0, 0, .6), 6px 6px 0 -2px #d9c79e, 7px 7px 0 -2px #3a2415;
+  transition: transform .4s cubic-bezier(.2, .7, .2, 1), box-shadow .4s;
+}
+.flabel {
+  position: absolute; left: 1.1rem; right: .8rem; top: 2.4rem;
+  display: flex; flex-direction: column; align-items: center; gap: .35rem;
+  padding: .9rem .6rem .8rem; text-align: center;
+  background: var(--fibre), #efe3c4; color: var(--ink);
+  border: 1px solid #7d5f22; outline: 1px solid rgba(201, 162, 83, .8); outline-offset: 3px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .35);
+}
+.f-kind { font-style: italic; font-size: .68rem; color: var(--ink-soft); }
+.f-title { font-family: var(--display); font-size: 1.55rem; line-height: 1; color: var(--rubric); }
+.f-orn { width: 3.4rem; height: .6rem; color: var(--gilt-dim); }
+.f-author { font-family: var(--display); font-style: italic; font-size: .95rem; }
+.stand {
+  display: block; width: 8.5rem; height: 10px; margin-top: -4px;
+  background: linear-gradient(180deg, #c9a253, #7d5f22); border-radius: 0 0 3px 3px;
+  box-shadow: 0 6px 10px rgba(0, 0, 0, .5);
+}
+.item-featured:hover .fcover, .item-featured:focus-visible .fcover { transform: perspective(900px) rotateY(-6deg) translateY(-6px); }
+.item-featured[aria-pressed="true"] { transform: translateY(-8px); }
+.item-featured[aria-pressed="true"] .fcover {
+  transform: perspective(900px) rotateY(0deg) scale(1.04);
+  box-shadow:
+    inset 9px 0 10px -4px rgba(0, 0, 0, .55), 0 0 28px rgba(240, 210, 140, .45),
+    0 22px 30px rgba(0, 0, 0, .6), 6px 6px 0 -2px #d9c79e, 7px 7px 0 -2px #3a2415;
+}
+.item-featured:focus-visible .flabel { outline-color: var(--rubric); }
+
+.featured-plank { display: flex; justify-content: center; }
+.plaque {
+  position: relative; top: -3px; height: 1.6rem; display: inline-flex; align-items: center;
+  padding: 0 1.1rem; border-radius: 2px;
+  font-family: var(--display); font-style: italic; font-size: .95rem; color: #2a1a0e;
+  background: linear-gradient(180deg, #e2c27a, #b48a3e 55%, #8d6c33);
+  border: 1px solid #5a4018; box-shadow: inset 0 1px 0 rgba(255, 240, 200, .6), 0 3px 6px rgba(0, 0, 0, .5);
+}
+.plaque::before, .plaque::after { content: ""; width: 4px; height: 4px; border-radius: 50%; background: #5a4018; margin: 0 .6rem; }
+
+.detail-facts { margin: 0 0 .4rem; font-style: italic; color: var(--ink-soft); font-size: .95rem; }
+
+@media (max-width: 900px) {
+  .shelf.featured { gap: 1.25rem; min-height: 17rem; padding-top: 2rem; overflow-x: auto; justify-content: flex-start; }
+  .fcover { width: 8.5rem; height: 12.2rem; }
+  .flabel { top: 1.8rem; left: .9rem; right: .6rem; padding: .6rem .4rem; }
+  .f-title { font-size: 1.25rem; }
+  .stand { width: 7rem; }
+  .plaque { font-size: .82rem; }
+}
