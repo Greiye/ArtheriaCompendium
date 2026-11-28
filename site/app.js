@@ -1,6 +1,7 @@
 import { sound } from './sound.js';
 import { mapView } from './map.js';
 import { shelfView } from './shelf.js';
+import { bookView } from './book.js';
 
 // Artheria Compendium reader. Everything it shows comes from the static API in ./api.
 
@@ -232,20 +233,6 @@ async function storiesView(selectedKey) {
   await shelfView(main, { get, sound, esc, CLOTH, hash, KIND, splitLetters, readingTime }, selectedKey);
 }
 
-async function readView(id) {
-  const b = await get(`stories/${id}.json`);
-  main.innerHTML = `
-    <article class="page">
-      <p class="crumbs"><a href="#/stories/${b.id}">The bookshelf</a></p>
-      <h1>${esc(b.title)}</h1>
-      <p class="kind">${b.subtitle ? `${esc(b.subtitle)}. ` : ''}${esc(KIND[b.kind])}, ${readingTime(b.words)}.</p>
-      <div class="prose reader opening">${b.html}</div>
-      <div class="meta">
-        <p><a href="${b.url}" target="_blank" rel="noopener">See it in the lore repo</a></p>
-        <p><a href="api/stories/${b.id}.json">This book as JSON</a></p>
-      </div>
-    </article>`;
-}
 
 async function apiView() {
   const base = `${location.origin}${location.pathname.replace(/index\.html$/, '')}api/`;
@@ -402,7 +389,7 @@ async function route() {
       case 'sources': await sourcesView(); break;
       case 's': await sourceView(parts[1]); break;
       case 'stories': await storiesView(parts[1]); break;
-      case 'read': await readView(parts[1]); break;
+      case 'read': await bookView(main, { get, sound, esc, KIND, readingTime }, parts[1], parts[2]); break;
       case 'api': await apiView(); break;
       default: throw new Error('not found');
     }
