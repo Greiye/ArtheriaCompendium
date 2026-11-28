@@ -1,6 +1,7 @@
 import { sound } from './sound.js';
 import { mapView } from './map.js';
 import { shelfView } from './shelf.js';
+import { bookView } from './book.js';
 
 // Artheria Compendium reader. Everything it shows comes from the static API in ./api.
 
@@ -232,20 +233,6 @@ async function storiesView(selectedKey) {
   await shelfView(main, { get, sound, esc, CLOTH, hash, KIND, splitLetters, readingTime }, selectedKey);
 }
 
-async function readView(id) {
-  const b = await get(`stories/${id}.json`);
-  main.innerHTML = `
-    <article class="page">
-      <p class="crumbs"><a href="#/stories/${b.id}">The bookshelf</a></p>
-      <h1>${esc(b.title)}</h1>
-      <p class="kind">${b.subtitle ? `${esc(b.subtitle)}. ` : ''}${esc(KIND[b.kind])}, ${readingTime(b.words)}.</p>
-      <div class="prose reader opening">${b.html}</div>
-      <div class="meta">
-        <p><a href="${b.url}" target="_blank" rel="noopener">See it in the lore repo</a></p>
-        <p><a href="api/stories/${b.id}.json">This book as JSON</a></p>
-      </div>
-    </article>`;
-}
 
 async function apiView() {
   const base = `${location.origin}${location.pathname.replace(/index\.html$/, '')}api/`;
@@ -377,6 +364,23 @@ function prepareTurn() {
 // ---------- router ----------
 
 const rail = document.getElementById('rail');
+
+// The sidebar folds away on wide screens; a red bookmark ribbon brings it back.
+(() => {
+  const collapseBtn = document.getElementById('railCollapse');
+  const tab = document.getElementById('bookmarkTab');
+  const setRail = (hidden, { save = true } = {}) => {
+    document.body.classList.toggle('rail-hidden', hidden);
+    collapseBtn.setAttribute('aria-expanded', String(!hidden));
+    tab.setAttribute('aria-expanded', String(!hidden));
+    if (save) localStorage.setItem('artheria-rail', hidden ? 'hidden' : 'shown');
+    // let anything sized to the reading area (the open book) re-measure once the slide ends
+    setTimeout(() => dispatchEvent(new Event('resize')), 450);
+  };
+  collapseBtn.addEventListener('click', () => { setRail(true); tab.focus(); });
+  tab.addEventListener('click', () => { setRail(false); collapseBtn.focus(); });
+  if (localStorage.getItem('artheria-rail') === 'hidden') setRail(true, { save: false });
+})();
 const toggle = document.getElementById('menuToggle');
 toggle.addEventListener('click', () => { const open = rail.classList.toggle('open'); toggle.setAttribute('aria-expanded', open); });
 
@@ -402,7 +406,7 @@ async function route() {
       case 'sources': await sourcesView(); break;
       case 's': await sourceView(parts[1]); break;
       case 'stories': await storiesView(parts[1]); break;
-      case 'read': await readView(parts[1]); break;
+      case 'read': await bookView(main, { get, sound, esc, KIND, readingTime }, parts[1], parts[2]); break;
       case 'api': await apiView(); break;
       default: throw new Error('not found');
     }
@@ -419,7 +423,7 @@ async function route() {
 
 (async function start() {
   [INDEX, { results: SOURCES }] = await Promise.all([get('index.json'), get('sources.json')]);
-  document.getElementById('nav').innerHTML = INDEX.categories.map((c) => `<li><a href="#/c/${c.id}">${esc(c.name)}<span>${c.count}</span></a></li>`).join('');
+  document.getElementById('nav').innerHTML = '<li class="nav-shelf"><a href="#/stories">The bookshelf</a></li>' + INDEX.categories.map((c) => `<li><a href="#/c/${c.id}">${esc(c.name)}<span>${c.count}</span></a></li>`).join('');
   const commit = INDEX.lore_commit ? INDEX.lore_commit.slice(0, 7) : null;
   document.getElementById('built').innerHTML = `Built ${new Date(INDEX.built_at).toLocaleDateString(undefined, { dateStyle: 'medium' })} from <a href="${INDEX.lore_repo}" target="_blank" rel="noopener">the lore repo</a>${commit ? ` at ${commit}` : ''}.`;
   window.addEventListener('hashchange', route);
