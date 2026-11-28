@@ -1,0 +1,523 @@
+// Builds the Artheria compendium: reads the lore repo (read-only) and writes
+// a static JSON API plus the reader site into dist/.
+//
+//   LORE_DIR       path to a checkout of the lore repo (default ../Artheria-Lore-Repo-2027)
+//   LORE_REPO_URL  GitHub URL of the lore repo, used for "view source" links
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { execSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { Marked } from 'marked';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const LORE = path.resolve(ROOT, process.env.LORE_DIR || '../Artheria-Lore-Repo-2027');
+const REPO_URL = (process.env.LORE_REPO_URL || 'https://github.com/Greiye/Artheria-Lore-Repo-2027').replace(/\/$/, '');
+const OUT = path.join(ROOT, 'dist');
+const BASE = (process.env.SITE_BASE || "").replace(/\/$/, ""); // e.g. https://greiye.github.io/ArtheriaCompendium
+const API = path.join(OUT, 'api');
+
+const MASTER = 'ARTHERIA.md';
+const text = fs.readFileSync(path.join(LORE, MASTER), 'utf8').replace(/\r\n/g, '\n');
+const lines = text.split('\n');
+
+let loreCommit = null;
+try { loreCommit = execSync('git rev-parse HEAD', { cwd: LORE }).toString().trim(); } catch { /* not a git checkout */ }
+
+// ---------- text helpers ----------
+
+const clean = (s) => s
+  .replace(/\[\^[^\]]+\]/g, '')
+  .replace(/[*_`]/g, '')
+  .replace(/\s+/g, ' ')
+  .trim()
+  .replace(/^[“"]+|[”"]+$/g, '')
+  .trim();
+
+const slug = (s) => clean(s).toLowerCase()
+  .normalize('NFKD').replace(/[̀-ͯ]/g, '')
+  .replace(/[’'"“”]/g, '')
+  .replace(/[^a-z0-9]+/g, '-')
+  .replace(/^-|-$/g, '');
+
+const plain = (s) => s
+  .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+  .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+  .replace(/\[\^[^\]]+\]/g, '')
+  .replace(/^>\s?/gm, '')
+  .replace(/[*_`]/g, '')
+  .replace(/\s+/g, ' ')
+  .trim();
+
+const norm = (s) => clean(s).toLowerCase().replace(/[’']/g, "'").replace(/^the /, '');
+const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const wordRe = (s) => new RegExp(`(^|[^\\p{L}])${escRe(s)}(?=$|[^\\p{L}])`, 'iu');
+const lineUrl = (n) => `${REPO_URL}/blob/${loreCommit || 'main'}/${MASTER}#L${n + 1}`;
+
+// ---------- headings and sections ----------
+
+const heads = [];
+lines.forEach((l, i) => {
+  const m = /^(#{1,6})\s+(.*)$/.exec(l);
+  if (m) heads.push({ level: m[1].length, raw: m[2], title: clean(m[2]), line: i });
+});
+heads.forEach((h, k) => {
+  h.ownEnd = k + 1 < heads.length ? heads[k + 1].line : lines.length;
+  h.end = lines.length;
+  for (let j = k + 1; j < heads.length; j++) if (heads[j].level <= h.level) { h.end = heads[j].line; break; }
+});
+
+const h1 = (t) => heads.find((h) => h.level === 1 && h.title === t);
+const GLANCE = h1('At a Glance');
+const PART1 = h1('Part I: The World');
+const PART2 = h1('Part II: Chronology');
+if (!GLANCE || !PART1 || !PART2) throw new Error('ARTHERIA.md is missing an expected top-level part');
+
+// Footnote definitions (e.g. "[^nosaj]: Nosajic Lore") are attributions, not body text.
+const footnotes = {};
+lines.forEach((l) => { const m = /^\[\^([^\]]+)\]:\s*(.*)$/.exec(l); if (m) footnotes[m[1]] = m[2].trim(); });
+const bodyLines = (a, b) => lines.slice(a, b).filter((l) => !/^\[\^[^\]]+\]:/.test(l));
+
+// ---------- markdown rendering ----------
+
+const existingImages = new Set();
+let articleBySlug = new Map();
+
+function makeMarked() {
+  const m = new Marked({ gfm: true, breaks: false });
+  m.use({
+    renderer: {
+      image({ href, text: alt }) {
+        const rel = href.replace(/^\.?\//, '');
+        const altText = alt || '';
+        if (!/^https?:/.test(rel) && fs.existsSync(path.join(LORE, rel))) {
+          existingImages.add(rel);
+          return `<figure><img loading="lazy" src="${rel}" alt="${altText.replace(/"/g, '&quot;')}">${altText ? `<figcaption>${altText}</figcaption>` : ''}</figure>`;
+        }
+        return `<span class="img-missing" title="${rel}">Picture not in the lore repo yet${altText ? `: ${altText}` : ''}</span>`;
+      },
+      link({ href, title, tokens }) {
+        const inner = this.parser.parseInline(tokens);
+        if (href.startsWith('#')) {
+          const a = articleBySlug.get(href.slice(1));
+          return a ? `<a href="#/a/${a.id}">${inner}</a>` : inner;
+        }
+        if (!/^[a-z]+:/i.test(href)) return `<a href="${REPO_URL}/blob/main/${href}" target="_blank" rel="noopener">${inner}</a>`;
+        return `<a href="${href}" target="_blank" rel="noopener"${title ? ` title="${title}"` : ''}>${inner}</a>`;
+      },
+      blockquote({ tokens }) {
+        const body = this.parser.parse(tokens);
+        return body.includes('⚖') ? `<aside class="disagree">${body}</aside>\n` : `<blockquote>${body}</blockquote>\n`;
+      },
+    },
+  });
+  return m;
+}
+const marked = makeMarked();
+const stripFootRefs = (s) => s.replace(/\[\^[^\]]+\]/g, '');
+const render = (s) => marked.parse(stripFootRefs(s));
+const renderInline = (s) => marked.parseInline(stripFootRefs(s));
+
+// ---------- sources (narrators) ----------
+
+function parseTable(from, to) {
+  const rows = [];
+  for (let i = from; i < to; i++) {
+    const l = lines[i];
+    if (!l.startsWith('|')) continue;
+    const cells = l.replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+    if (cells.every((c) => /^:?-+:?$/.test(c))) continue;
+    rows.push({ cells, line: i });
+  }
+  return rows.slice(1); // drop header
+}
+
+const howTo = heads.find((h) => h.title === 'How to read this book');
+const SOURCE_STOP = new Set(['Church', 'House', 'Royal', 'Black', 'Elven', 'Halfling', 'Ranlean', 'Lay', 'Scroll', 'The', 'Variegated', 'Travellers’', "Travellers'", 'Pallasite', 'Derby']);
+const sources = parseTable(howTo.line, howTo.end).map(({ cells, line }) => {
+  const name = clean(cells[0]);
+  const keys = new Set([name]);
+  const m = /^(\S+) (the|of) /.exec(name);
+  if (m) keys.add(m[1]);
+  const words = name.split(' ');
+  if (words.length === 2 && /^[A-Z]/.test(words[1]) && !SOURCE_STOP.has(words[0])) keys.add(words[0]);
+  return {
+    id: slug(name), name, who_md: cells[1], who: plain(cells[1]), leaning: plain(cells[2]),
+    keys: [...keys].filter((k) => k.length >= 4), source: { file: MASTER, line: line + 1, url: lineUrl(line) },
+  };
+});
+const citedSources = (s) => {
+  const p = plain(s);
+  return sources.filter((src) => src.keys.some((k) => wordRe(k).test(p))).map((src) => src.id);
+};
+
+// ---------- disagreements ----------
+
+const disagreements = [];
+function makeDisagreement(md, line, where) {
+  const d = {
+    id: `d${disagreements.length + 1}`,
+    text: plain(md).replace(/^⚖\s*Sources disagree\.\s*/, ''),
+    text_md: md, html: renderInline(md.replace(/^⚖\s*\*\*Sources disagree\.\*\*\s*/, '')),
+    sources: citedSources(md), where, source: { file: MASTER, line: line + 1, url: lineUrl(line) },
+  };
+  disagreements.push(d);
+  return d;
+}
+const quoteAt = (i) => { // collects a "> ..." block starting at line i
+  const buf = [];
+  let j = i;
+  while (j < lines.length && lines[j].startsWith('>')) { buf.push(lines[j].replace(/^>\s?/, '')); j++; }
+  return { md: buf.join(' ').trim(), next: j };
+};
+
+// ---------- entities from "At a Glance" ----------
+
+const CATEGORIES = {
+  places: { name: 'Places', blurb: 'Continents, cities, towns and the places between.' },
+  peoples: { name: 'Peoples', blurb: 'The races of Artheria, living and lost.' },
+  characters: { name: 'Characters', blurb: 'Heroes, villains, royals and the people around them.' },
+  groups: { name: 'Groups', blurb: 'Bands, orders, guilds and empires.' },
+  gods: { name: 'Gods and faiths', blurb: 'Who is worshipped, by whom, and what they rule.' },
+  creatures: { name: 'Creatures', blurb: 'Dragons, demons, hags and stranger things.' },
+  artifacts: { name: 'Artifacts', blurb: 'Relics, weapons and materials worth a story.' },
+  history: { name: 'History', blurb: 'The events of the First World, the Ice and the Heroic Age.' },
+  concepts: { name: 'Magic and the world', blurb: 'How magic works, professions, and the rules of the world.' },
+};
+
+const entities = [];
+const idsTaken = new Map(Object.keys(CATEGORIES).map((c) => [c, new Set()]));
+function addEntity(category, name, extra) {
+  const base = slug(name) || 'entry';
+  const same = category !== 'history' && entities.find((x) => x.category === category && x.id === base);
+  if (same) { same.summary_md = [same.summary_md, extra.summary_md].filter(Boolean).join(' '); return same; }
+  let id = base; let n = 2;
+  while (idsTaken.get(category).has(id)) id = `${base}-${n++}`;
+  idsTaken.get(category).add(id);
+  const e = { id, name: clean(name), category, kind: null, group: null, summary_md: '', disagreements: [], ...extra };
+  entities.push(e);
+  return e;
+}
+
+function categoryFor(h2, h3) {
+  switch (h2) {
+    case 'World': return 'places';
+    case 'Places': return 'places';
+    case 'Peoples': return 'peoples';
+    case 'History': return 'history';
+    case 'Gods and Faiths': return 'gods';
+    case 'Magic': return 'concepts';
+    case 'Heroes and Villains': return h3 === 'Groups' || h3 === 'The Caerne' ? 'groups' : 'characters';
+    case 'Bestiary and Artifacts': return h3 === 'Artifacts' ? 'artifacts' : 'creatures';
+    default: return null;
+  }
+}
+
+(function parseGlance() {
+  let h2 = null; let h3 = null; let sub = null; let last = null; let collecting = null;
+  let scope = null; // { title, category, buf, count, quotes, line }
+  let eventOrder = 0;
+
+  const closeScope = () => {
+    if (scope && scope.count === 0 && scope.category && plain(scope.buf.join(' ')).length >= 80) {
+      const e = addEntity(scope.category === 'places' && h2 === 'World' ? 'concepts' : scope.category, scope.title, {
+        kind: 'topic', summary_md: scope.buf.join('\n').trim(), line: scope.line,
+      });
+      scope.quotes.forEach((q) => e.disagreements.push(q));
+    }
+    scope = null;
+  };
+  const openScope = (title, line) => { closeScope(); scope = { title, category: categoryFor(h2, h3), buf: [], count: 0, quotes: [], line }; };
+
+  for (let i = GLANCE.line + 1; i < GLANCE.end; i++) {
+    const l = lines[i];
+    const hm = /^(#{2,3})\s+(.*)$/.exec(l);
+    if (hm) {
+      collecting = null; last = null; sub = null;
+      if (hm[1] === '##') { h2 = clean(hm[2]); h3 = null; } else h3 = clean(hm[2]);
+      openScope(h3 || h2, i);
+      continue;
+    }
+    const cat = categoryFor(h2, h3);
+    if (!cat) continue;
+
+    if (!l.trim()) { collecting = null; continue; }
+
+    if (l.startsWith('>')) {
+      const { md, next } = quoteAt(i);
+      i = next - 1;
+      if (!md.includes('⚖')) continue;
+      const target = last || null;
+      const d = makeDisagreement(md, i, { type: 'entity' });
+      if (target) target.disagreements.push(d); else if (scope) scope.quotes.push(d);
+      continue;
+    }
+
+    if (l.startsWith('|')) {
+      const cells = l.replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+      if (cells.every((c) => /^:?-+:?$/.test(c))) { if (scope && !last) scope.buf.push(l); continue; }
+      if (h2 === 'World' && /^\*\*/.test(cells[0])) {
+        last = addEntity('places', cells[0], { kind: 'continent', summary_md: `${cells[1]}. ${cells[2]}`, line: i });
+        scope.count++;
+      } else if (h2 === 'Gods and Faiths' && /\*\*/.test(cells[1])) {
+        last = addEntity('gods', cells[1], { kind: 'god', summary_md: `God of ${cells[0].toLowerCase()}. Rules ${cells[2].toLowerCase()}.`, domain: cells[0], line: i });
+        scope.count++;
+      } else if (scope && !last) scope.buf.push(l);
+      continue;
+    }
+
+    const bold = /^\*\*([^*]+)\*\*$/.exec(l.trim());
+    if (bold) {
+      let j = i + 1; while (j < GLANCE.end && !lines[j].trim()) j++;
+      if (/^[-*] /.test(lines[j] || '')) { sub = clean(bold[1]); continue; }
+      if (h2 === 'World') { last = addEntity('concepts', bold[1], { kind: 'topic', line: i }); } else {
+        last = addEntity(cat, bold[1], { kind: cat === 'places' ? 'settlement' : null, group: sub || h3, line: i });
+      }
+      scope.count++;
+      collecting = last;
+      continue;
+    }
+
+    const bullet = /^[-*] \*\*(.+?)\*\*(.*)$/.exec(l);
+    if (bullet && h3 !== 'Groups') {
+      const name = clean(bullet[1]).replace(/\.$/, '');
+      const rest = bullet[2].replace(/^\.\s*/, '').trim();
+      const summary = /^[A-Z(“"]/.test(rest) ? rest : l.replace(/^[-*] /, '');
+      last = addEntity(cat, name, { group: sub || h3, summary_md: summary, line: i, ...(cat === 'history' ? { era: h3, order: ++eventOrder } : {}) });
+      scope.count++;
+      continue;
+    }
+
+    const numbered = /^(\d+)\.\s+\*\*(.+?)\*\*\.?\s*(.*)$/.exec(l);
+    if (numbered && cat === 'history') {
+      last = addEntity('history', numbered[2].replace(/\.$/, ''), { era: h3, order: ++eventOrder, step: Number(numbered[1]), summary_md: numbered[3], line: i });
+      scope.count++;
+      continue;
+    }
+
+    if (h3 === 'Groups' || h3 === 'The Caerne') {
+      const names = [...l.matchAll(/\*\*([^*]+)\*\*/g)].map((m) => m[1]);
+      if (h3 === 'Groups') { names.forEach((n) => addEntity('groups', n, { kind: 'group', line: i })); scope.count += names.length; continue; }
+      names.filter((n) => !/Telandor/.test(n)).forEach((n) => addEntity('characters', n, { group: 'The Caerne', line: i }));
+    }
+
+    if (collecting) collecting.summary_md += (collecting.summary_md ? '\n' : '') + l;
+    else if (scope) scope.buf.push(l);
+  }
+  closeScope();
+})();
+
+// The world itself, from the first paragraph under World.
+(() => {
+  const world = heads.find((h) => h.title === 'World' && h.line > GLANCE.line && h.line < GLANCE.end);
+  const para = lines.slice(world.line + 1, world.ownEnd).join('\n').trim().split(/\n\s*\n/)[0];
+  addEntity('concepts', 'Artheria', { kind: 'world', summary_md: para, line: world.line + 2 });
+})();
+
+// ---------- articles from Part I and Part II ----------
+
+const articles = [];
+const articleTaken = new Set();
+const stack = [];
+for (const h of heads) {
+  if (h.line <= PART1.line || h.level < 2) { if (h.level === 1) stack.length = 0; continue; }
+  while (stack.length && stack[stack.length - 1].level >= h.level) stack.pop();
+  const parent = stack[stack.length - 1] || null;
+  const base = slug(h.raw) || 'section';
+  let id = base; let n = 2;
+  while (articleTaken.has(id)) id = `${base}-${n++}`;
+  articleTaken.add(id);
+  const part = h.line > PART2.line ? 'Part II: Chronology' : 'Part I: The World';
+  const notes = [...h.raw.matchAll(/\[\^([^\]]+)\]/g)].map((m) => footnotes[m[1]]).filter(Boolean);
+  const a = {
+    id, title: h.title, level: h.level, part,
+    path: [part, ...stack.map((s) => s.title)],
+    parent: parent ? parent.id : null, children: [],
+    attribution: notes, line: h.line, end: h.end, ownEnd: h.ownEnd,
+  };
+  if (parent) parent.article.children.push(id);
+  articles.push(a);
+  h.article = a;
+  stack.push({ level: h.level, id, title: h.title, article: a });
+}
+articleBySlug = new Map();
+articles.forEach((a) => { if (!articleBySlug.has(slug(a.title))) articleBySlug.set(slug(a.title), a); });
+// heading anchors the lore itself links to (e.g. #aralon) also resolve
+heads.forEach((h) => { if (h.article) articleBySlug.set(slug(h.raw), h.article); });
+
+const FULL_LIMIT = 450; // lines; bigger sections show their own text plus a contents list
+for (const a of articles) {
+  const own = bodyLines(a.line + 1, a.ownEnd).join('\n').trim();
+  const fullLines = a.end - a.line;
+  a.body_md = own;
+  a.summary = plain(own).slice(0, 240);
+  a.full = fullLines <= FULL_LIMIT;
+  a.html = render(a.full ? bodyLines(a.line + 1, a.end).join('\n') : own);
+  a.images = [...(a.full ? bodyLines(a.line + 1, a.end) : own.split('\n')).join('\n').matchAll(/!\[([^\]]*)\]\(([^)]+)\)/g)]
+    .map((m) => ({ path: m[2], alt: m[1], available: fs.existsSync(path.join(LORE, m[2])) }));
+  a.words = plain(bodyLines(a.line + 1, a.end).join(' ')).split(' ').filter(Boolean).length;
+  a.source = { file: MASTER, line: a.line + 1, url: lineUrl(a.line) };
+  a.disagreements = [];
+  for (let i = a.line + 1; i < a.ownEnd; i++) {
+    if (!lines[i].startsWith('>')) continue;
+    const { md, next } = quoteAt(i);
+    if (md.includes('⚖')) a.disagreements.push(makeDisagreement(md, i, { type: 'article', id: a.id }).id);
+    i = next - 1;
+  }
+}
+
+// ---------- names appendix ----------
+
+const namesHead = heads.find((h) => h.title.startsWith('Appendix: Names'));
+const names = parseTable(namesHead.line, namesHead.end).map(({ cells }) => ({
+  canonical: clean(cells[0]), variants: plain(cells[1]), variants_md: cells[1],
+}));
+
+// ---------- linking ----------
+
+const articleIndex = new Map();
+for (const a of articles) {
+  const keys = [norm(a.title), norm(a.title.split(':')[0]), norm(a.title.replace(/^\d+[a-z]?\.\s*/, ''))];
+  keys.forEach((k) => { if (k && !articleIndex.has(k)) articleIndex.set(k, a); });
+}
+
+const STOP_KEYS = new Set(['the', 'magic', 'world', 'history', 'today', 'others', 'groups', 'dragons', 'humans', 'elves', 'orcs']);
+for (const e of entities) {
+  const nameNoQuote = clean(e.name.replace(/[“"][^”"]+[”"]/g, ''));
+  const keys = new Set([e.name, nameNoQuote]);
+  if (e.category === 'characters') {
+    const first = nameNoQuote.split(/[ ,]/)[0];
+    if (first.length >= 4) keys.add(first);
+    const nick = /[“"]([^”"]+)[”"]/.exec(e.name); if (nick) keys.add(nick[1]);
+  }
+  if (e.category === 'peoples' && e.name.endsWith('s')) keys.add(e.name);
+  e.aliases = names.filter((n) => wordRe(n.canonical).test(e.name) || norm(n.canonical) === norm(e.name))
+    .map((n) => ({ canonical: n.canonical, variants: n.variants }));
+  e._keys = [...keys].filter((k) => k.length >= 4 && !STOP_KEYS.has(k.toLowerCase()));
+  e._res = e._keys.map(wordRe);
+
+  const a = articleIndex.get(norm(e.name)) || articleIndex.get(norm(nameNoQuote)) || null;
+  e.article = a ? a.id : null;
+  e.summary_html = render(e.summary_md);
+  e.summary = plain(e.summary_md);
+  e.source = { file: MASTER, line: e.line + 1, url: lineUrl(e.line) };
+  if (a) e.images = a.images;
+  e.disagreements.forEach((d) => { d.where = { type: 'entity', category: e.category, id: e.id }; });
+}
+
+const ref = (e) => ({ category: e.category, id: e.id, name: e.name });
+for (const e of entities) {
+  const hay = plain(e.summary_md + ' ' + e.disagreements.map((d) => d.text_md).join(' '));
+  e.related = entities.filter((o) => o !== e && o.name !== e.name && o._res.some((r) => r.test(hay))).map(ref);
+}
+for (const e of entities) for (const r of e.related) {
+  const o = entities.find((x) => x.category === r.category && x.id === r.id);
+  if (!o.related.some((x) => x.category === e.category && x.id === e.id)) o.related.push(ref(e));
+}
+const articlePlain = new Map(articles.map((a) => [a.id, plain(a.body_md)]));
+for (const e of entities) {
+  e.mentioned_in = articles
+    .map((a) => ({ a, hits: e._res.reduce((n, r) => n + (r.test(articlePlain.get(a.id)) ? 1 : 0), 0) }))
+    .filter((x) => x.hits && x.a.id !== e.article)
+    .slice(0, 30)
+    .map(({ a }) => ({ id: a.id, title: a.title }));
+}
+
+// ---------- stories and sessions ----------
+
+const stories = [];
+for (const dir of ['stories', 'sessions']) {
+  const d = path.join(LORE, dir);
+  if (!fs.existsSync(d)) continue;
+  for (const f of fs.readdirSync(d).filter((f) => f.endsWith('.md'))) {
+    const body = fs.readFileSync(path.join(d, f), 'utf8');
+    const t = /^#\s+(.+)$/m.exec(body);
+    stories.push({
+      id: slug(f.replace(/\.md$/, '')), title: t ? clean(t[1]) : f.replace(/\.md$/, ''), kind: dir === 'stories' ? 'story' : 'session',
+      words: plain(body).split(' ').length, path: `${dir}/${f}`, url: `${REPO_URL}/blob/main/${dir}/${f}`,
+    });
+  }
+}
+
+// ---------- write ----------
+
+fs.rmSync(OUT, { recursive: true, force: true });
+fs.mkdirSync(API, { recursive: true });
+const write = (p, data) => {
+  const file = path.join(API, p);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(data, null, 1));
+};
+const pub = (e) => {
+  const { _keys, _res, line, ...rest } = e;
+  return { ...rest, disagreements: e.disagreements.map((d) => d.id), url: `${BASE}/api/${e.category}/${e.id}.json` };
+};
+const pubArticle = ({ line, end, ownEnd, ...a }) => ({ ...a, url: `${BASE}/api/articles/${a.id}.json` });
+const dPub = ({ text_md, ...d }) => d;
+
+const builtAt = new Date().toISOString();
+const meta = { lore_repo: REPO_URL, lore_commit: loreCommit, built_at: builtAt };
+
+for (const [cat, info] of Object.entries(CATEGORIES)) {
+  const list = entities.filter((e) => e.category === cat);
+  write(`${cat}.json`, { ...info, id: cat, count: list.length, results: list.map((e) => ({ id: e.id, name: e.name, kind: e.kind, group: e.group, summary: e.summary, url: `${BASE}/api/${cat}/${e.id}.json` })) });
+  for (const e of list) write(`${cat}/${e.id}.json`, { ...pub(e), disagreements: e.disagreements.map(dPub) });
+}
+write('articles.json', { count: articles.length, results: articles.map((a) => ({ id: a.id, title: a.title, level: a.level, path: a.path, parent: a.parent, words: a.words, url: `${BASE}/api/articles/${a.id}.json` })) });
+const disagreementById = new Map(disagreements.map((d) => [d.id, d]));
+for (const a of articles) {
+  const linked = entities.filter((e) => e.article === a.id).map(ref);
+  write(`articles/${a.id}.json`, {
+    ...pubArticle(a), entities: linked,
+    children: a.children.map((c) => { const x = articles.find((y) => y.id === c); return { id: x.id, title: x.title, words: x.words }; }),
+    disagreements: a.disagreements.map((id) => dPub(disagreementById.get(id))),
+  });
+}
+write('disagreements.json', { count: disagreements.length, results: disagreements.map(dPub) });
+write('sources.json', { count: sources.length, results: sources.map(({ keys, ...s }) => ({ ...s, disagreements: disagreements.filter((d) => d.sources.includes(s.id)).length, url: `${BASE}/api/sources/${s.id}.json` })) });
+for (const { keys, ...s } of sources) write(`sources/${s.id}.json`, { ...s, disagreements: disagreements.filter((d) => d.sources.includes(s.id)).map(dPub) });
+write('names.json', { count: names.length, results: names.map(({ variants_md, ...n }) => n) });
+write('stories.json', { count: stories.length, results: stories });
+write('timeline.json', {
+  events: entities.filter((e) => e.category === 'history').sort((a, b) => a.order - b.order)
+    .map((e) => ({ id: e.id, name: e.name, era: e.era, step: e.step || null, summary: e.summary, url: `${BASE}/api/history/${e.id}.json` })),
+  chronology: articles.filter((a) => a.part === 'Part II: Chronology' && !a.title.startsWith('Appendix'))
+    .map((a) => ({ id: a.id, title: a.title, level: a.level, summary: a.summary, url: `${BASE}/api/articles/${a.id}.json` })),
+});
+write('search.json', [
+  ...entities.map((e) => ({ t: 'e', c: e.category, id: e.id, n: e.name, s: e.summary.slice(0, 160), a: e.aliases.map((x) => x.variants).join(' ') })),
+  ...articles.map((a) => ({ t: 'a', id: a.id, n: a.title, s: a.summary.slice(0, 160), p: a.path.slice(1).join(' / ') })),
+]);
+// One file with everything, for games that want to import the whole world at once.
+write('lore.json', {
+  ...meta,
+  entities: Object.fromEntries(Object.keys(CATEGORIES).map((c) => [c, entities.filter((e) => e.category === c).map((e) => {
+    const { summary_html, images, ...rest } = pub(e); return { ...rest, disagreements: e.disagreements.map((d) => d.text) };
+  })])),
+  disagreements: disagreements.map(({ html, text_md, ...d }) => d),
+  sources: sources.map(({ keys, ...s }) => s),
+  names: names.map(({ variants_md, ...n }) => n),
+  stories,
+});
+const counts = { ...Object.fromEntries(Object.keys(CATEGORIES).map((c) => [c, entities.filter((e) => e.category === c).length])), articles: articles.length, disagreements: disagreements.length, sources: sources.length, names: names.length, stories: stories.length };
+write('index.json', {
+  name: 'Artheria Compendium API', ...meta, counts,
+  categories: Object.entries(CATEGORIES).map(([id, c]) => ({ id, ...c, count: counts[id], url: `${BASE}/api/${id}.json` })),
+  endpoints: {
+    category: BASE + '/api/{category}.json', entry: BASE + '/api/{category}/{id}.json', articles: BASE + '/api/articles.json', article: BASE + '/api/articles/{id}.json',
+    disagreements: BASE + '/api/disagreements.json', sources: BASE + '/api/sources.json', source: BASE + '/api/sources/{id}.json', names: BASE + '/api/names.json',
+    timeline: BASE + '/api/timeline.json', stories: BASE + '/api/stories.json', search: BASE + '/api/search.json', everything: BASE + '/api/lore.json',
+  },
+});
+
+// site + images
+fs.cpSync(path.join(ROOT, 'site'), OUT, { recursive: true });
+for (const rel of existingImages) {
+  fs.mkdirSync(path.join(OUT, path.dirname(rel)), { recursive: true });
+  fs.copyFileSync(path.join(LORE, rel), path.join(OUT, rel));
+}
+fs.writeFileSync(path.join(OUT, '.nojekyll'), '');
+
+console.log(`Built from ${LORE}${loreCommit ? ` @ ${loreCommit.slice(0, 7)}` : ''}`);
+console.log(Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(', '));
+console.log(`images copied ${existingImages.size}`);

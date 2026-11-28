@@ -1,0 +1,14 @@
+{
+  "name": "artheria-compendium",
+  "private": true,
+  "description": "A reference site and static JSON API built from the Artheria lore repo",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "serve": "node scripts/serve.mjs",
+    "dev": "node scripts/build.mjs && node scripts/serve.mjs"
+  },
+  "dependencies": {
+    "marked": "^15.0.0"
+  }
+}

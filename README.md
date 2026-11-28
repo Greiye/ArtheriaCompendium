@@ -1,0 +1,83 @@
+# Artheria Compendium
+
+A reference site and a static JSON API for the world of Artheria, built from the
+[Artheria lore repo](https://github.com/Greiye/Artheria-Lore-Repo-2027).
+
+The lore repo is the canon and stays read-only. This project reads `ARTHERIA.md`,
+the stories and the session novels, and writes everything it derives (JSON, HTML,
+copied pictures) into `dist/` here. Nothing is ever written back to the lore.
+
+## What it builds
+
+- **The site**: places, peoples, characters, groups, gods, creatures, artifacts,
+  history and magic, plus every section of the lore book, a timeline, the
+  narrators, and every "Sources disagree" note shown in the margin beside the
+  text it argues about.
+- **The API**: the same content as plain JSON files. No server, no key.
+
+| Endpoint | What it gives you |
+|---|---|
+| `api/index.json` | Counts, categories, and the lore commit the build came from |
+| `api/{category}.json` | A list: `places`, `peoples`, `characters`, `groups`, `gods`, `creatures`, `artifacts`, `history`, `concepts` |
+| `api/{category}/{id}.json` | One entry: summary, disagreements, aliases, related entries, pictures, its lore-book section |
+| `api/articles.json`, `api/articles/{id}.json` | Every section of `ARTHERIA.md`, rendered |
+| `api/timeline.json` | History events in order, and the chronology |
+| `api/disagreements.json` | Every "Sources disagree" note and the narrators it cites |
+| `api/sources.json`, `api/sources/{id}.json` | The narrators and their leanings |
+| `api/names.json` | Canonical spellings and their variants |
+| `api/stories.json` | Stories and session novels |
+| `api/lore.json` | Everything in one file, for games that import the whole world |
+
+## Using the lore in a game
+
+Entries describe the world, not game rules. Keep rules in the game that reads them:
+
+```js
+const goblin = await fetch('https://greiye.github.io/ArtheriaCompendium/api/creatures/goblins.json').then(r => r.json());
+
+const monster = {
+  name: goblin.name,
+  flavor: goblin.summary,
+  rumors: goblin.disagreements.map(d => d.text), // the narrators who disagree
+  // stats come from your own system: Draw Steel, 5e, or your game's
+};
+```
+
+## Running it
+
+Needs Node 20 or later, and a checkout of the lore repo next to this one
+(`../Artheria-Lore-Repo-2027`), or point `LORE_DIR` at it.
+
+```sh
+npm install
+npm run dev        # build, then serve dist/ at http://localhost:4321
+```
+
+| Variable | Default | Use |
+|---|---|---|
+| `LORE_DIR` | `../Artheria-Lore-Repo-2027` | Where the lore checkout is |
+| `LORE_REPO_URL` | `https://github.com/Greiye/Artheria-Lore-Repo-2027` | For "see this in ARTHERIA.md" links |
+| `SITE_BASE` | empty | Absolute base for `url` fields in the JSON |
+
+## Publishing
+
+`.github/workflows/pages.yml` checks out both repos, builds, and deploys `dist/`
+to GitHub Pages on every push to `main`, once a day, and on demand. Turn it on
+once in **Settings → Pages → Source: GitHub Actions**.
+
+## How the extraction works
+
+`scripts/build.mjs` reads the lore book's structure; it doesn't guess with AI.
+
+- **Entries** come from *At a Glance*: bold names, bulleted names, numbered history
+  steps, and the continent and god tables. Sections with no named entries
+  (like *The Patron* or *The Aether*) become one entry each.
+- **Lore-book sections** come from every heading in Part I and Part II.
+- An entry is linked to the section whose heading matches its name.
+- **Disagreements** are the `> ⚖ Sources disagree` quotes. Each is tagged with the
+  narrators it names, using the table in *How to read this book*.
+- **Aliases** come from *Appendix: Names and their variants*.
+- Pictures that exist in the lore repo are copied in. Ones that don't exist yet
+  show as a small "not in the lore repo yet" note.
+
+When the lore book keeps those conventions, new lore shows up without code changes.
