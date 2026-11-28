@@ -624,6 +624,30 @@ write('index.json', {
 
 // site + images
 fs.cpSync(path.join(ROOT, 'site'), OUT, { recursive: true });
+
+// Stamp this build's version onto every script, style and data file the site loads,
+// so a new deploy is never mixed with copies a browser kept from the last one.
+// Every module imports the others with the same stamp, so each still loads only once.
+{
+  const v = `${(loreCommit || 'local').slice(0, 7)}-${Date.now().toString(36)}`;
+  const stamp = (file, rules) => {
+    const p = path.join(OUT, file);
+    let s = fs.readFileSync(p, 'utf8');
+    for (const [re, to] of rules) s = s.replace(re, to);
+    fs.writeFileSync(p, s);
+  };
+  stamp('index.html', [
+    [/(src|href)="([\w-]+\.(?:js|css))"/g, `$1="$2?v=${v}"`],
+  ]);
+  for (const f of fs.readdirSync(OUT).filter((x) => x.endsWith('.js'))) {
+    stamp(f, [
+      [/from '\.\/([\w-]+\.js)'/g, `from './$1?v=${v}'`],
+      [/fetch\('featured\.json'\)/g, `fetch('featured.json?v=${v}')`],
+      [/fetch\(`api\/\$\{p\}`\)/g, `fetch(\`api/\${p}?v=${v}\`)`],
+    ]);
+  }
+  console.log(`assets stamped ${v}`);
+}
 for (const rel of existingImages) {
   fs.mkdirSync(path.join(OUT, path.dirname(rel)), { recursive: true });
   fs.copyFileSync(path.join(LORE, rel), path.join(OUT, rel));
