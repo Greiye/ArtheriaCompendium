@@ -87,8 +87,8 @@ export async function shelfView(main, h, selectedKey) {
     <section class="library" aria-label="The library shelves">
       ${rare.length ? `
       <div class="featured-row">
-        <div class="vision" id="vision" aria-hidden="true"></div>
         <div class="shelf featured" role="group" aria-label="${esc(featured.label)}">
+          <div class="vision" id="vision" aria-hidden="true"></div>
           ${rare.map((b) => `
             <button type="button" class="item item-featured" data-key="${esc(b.key)}" aria-pressed="false" aria-label="${esc(b.title)}, by ${esc(b.author)}"
               style="${coverVars(b)}">
