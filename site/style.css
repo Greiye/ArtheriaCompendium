@@ -1046,6 +1046,15 @@ body.exploring[data-light="magelight"] .motes { display: block; }
 .sheet-body h3, .sheet-body h4 { font-family: var(--display); font-weight: 400; color: var(--rubric); font-size: 1.15em; margin: .9em 0 .3em; text-align: center; }
 .sheet-body ul, .sheet-body ol { margin: .4em 0; padding-left: 1.4em; }
 .sheet-body a { color: var(--sepia); }
+/* A plate: never taller than about half the page, so it shares the page with text */
+.sheet-body figure { margin: .8em 0; text-align: center; }
+.sheet-body figure img {
+  display: block; margin: 0 auto; width: auto; height: auto;
+  max-width: 100%; max-height: calc(var(--ph) * .5);
+  border-radius: 2px; box-shadow: 0 1px 0 rgba(90, 55, 20, .25), 0 4px 14px -6px rgba(60, 35, 10, .55);
+  mix-blend-mode: multiply;
+}
+.sheet-body figcaption { font-size: .8em; font-style: italic; color: var(--ink-soft); margin-top: .3em; }
 
 .chapter-open { text-align: center; margin: 22% 0 1.4em; }
 .chapter-kicker { margin: 0 0 .4em; font-style: italic; font-size: .85em; color: var(--ink-soft); text-indent: 0 !important; text-align: center !important; }

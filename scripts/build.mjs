@@ -131,7 +131,9 @@ function makeMarked() {
 }
 const marked = makeMarked();
 const stripFootRefs = (s) => s.replace(/\[\^[^\]]+\]/g, '');
-const render = (s) => marked.parse(stripFootRefs(s));
+// A picture alone on its line comes out of marked as <p><figure>…</figure></p>, which is not
+// valid HTML: browsers split it and leave empty paragraphs around the figure.
+const render = (s) => marked.parse(stripFootRefs(s)).replace(/<p>\s*(<figure>[\s\S]*?<\/figure>)\s*<\/p>/g, '$1');
 const renderInline = (s) => marked.parseInline(stripFootRefs(s));
 
 // ---------- sources (narrators) ----------
