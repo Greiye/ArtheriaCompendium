@@ -2,6 +2,7 @@ import { sound } from './sound.js';
 import { mapView } from './map.js';
 import { shelfView } from './shelf.js';
 import { bookView } from './book.js';
+import { dmView } from './dm.js';
 
 // Artheria Compendium reader. Everything it shows comes from the static API in ./api.
 
@@ -408,6 +409,7 @@ async function route() {
       case 'stories': await storiesView(parts[1]); break;
       case 'read': await bookView(main, { get, sound, esc, KIND, readingTime }, parts[1], parts[2]); break;
       case 'api': await apiView(); break;
+      case 'dm': await dmView(main, sound, parts[1]); break;
       default: throw new Error('not found');
     }
     const h1 = main.querySelector('h1');

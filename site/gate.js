@@ -22,7 +22,7 @@ function rng(seed) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-const R = rng(1987);
+let R = rng(1987);
 const rnd = (a, b) => a + (b - a) * R();
 const P = (arr) => arr.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
 
@@ -263,7 +263,9 @@ function hall() {
 
 // ---------- assemble ----------
 
-function gateSvg() {
+// The DM's tomes reuse this door, so it is drawn from the same seed every time.
+export function gateSvg() {
+  R = rng(1987);
   return `
   <svg class="gate-svg" viewBox="40 60 520 640" role="img" aria-label="A ruined stone archway. Its doors are cut with glowing runes and held shut by a chained padlock.">
     <defs>

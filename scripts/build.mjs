@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { Marked } from 'marked';
 
@@ -517,6 +518,54 @@ for (const { keys, ...s } of sources) write(`sources/${s.id}.json`, { ...s, disa
 write('names.json', { count: names.length, results: names.map(({ variants_md, ...n }) => n) });
 write('stories.json', { count: stories.length, results: stories });
 for (const s of stories.filter((x) => storyHtml.has(x.id))) write(`stories/${s.id}.json`, { ...s, html: storyHtml.get(s.id) });
+
+// ---------- the DM's tomes ----------
+// The DM's own notes: Story-Magicians-Tomes-DM/ and the author's notes beside the
+// session novels. They are kept out of every other endpoint and search, and written
+// as one file sealed with the DM password (AES-GCM, key from PBKDF2). This is a
+// courtesy lock for a public site, not real secrecy: the password lives in this repo.
+{
+  const DM_PASSWORD = process.env.DM_PASSWORD || 'Variegated';
+  const DM_DIR = 'Story-Magicians-Tomes-DM';
+  const files = [];
+  const walk = (rel) => {
+    const abs = path.join(LORE, rel);
+    if (!fs.existsSync(abs)) return;
+    for (const f of fs.readdirSync(abs, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const r = path.posix.join(rel, f.name);
+      if (f.isDirectory()) walk(r); else if (f.name.endsWith('.md')) files.push(r);
+    }
+  };
+  walk(DM_DIR);
+  const findAuthor = (rel) => {
+    const abs = path.join(LORE, rel);
+    if (!fs.existsSync(abs)) return;
+    for (const f of fs.readdirSync(abs, { withFileTypes: true })) {
+      const r = path.posix.join(rel, f.name);
+      if (f.isDirectory()) findAuthor(r); else if (/ Author\.md$/.test(f.name)) files.push(r);
+    }
+  };
+  findAuthor('Tales of Olde (Past Sessions)');
+
+  const seen = new Set();
+  const docs = files.map((rel) => {
+    const body = fs.readFileSync(path.join(LORE, rel), 'utf8').replace(/\r\n/g, '\n')
+      .replace(/!\[\[[^\]]*\]\]/g, '') // Obsidian embeds
+      .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2').replace(/\[\[([^\]]+)\]\]/g, '$1'); // Obsidian links, as text
+    const parts = rel.split('/');
+    const file = parts.pop().replace(/\.md$/, '');
+    const folder = parts[0] === DM_DIR ? parts.slice(1).join(' / ') : 'Author’s notes';
+    let id = slug(`${folder} ${file}`) || 'note'; while (seen.has(id)) id += '-2'; seen.add(id);
+    return { id, title: file, folder, words: plain(body).split(' ').filter(Boolean).length, path: rel, html: render(body) };
+  });
+
+  const salt = crypto.randomBytes(16); const iv = crypto.randomBytes(12); const iter = 150000;
+  const key = crypto.pbkdf2Sync(DM_PASSWORD, salt, iter, 32, 'sha256');
+  const c = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const sealed = Buffer.concat([c.update(JSON.stringify({ count: docs.length, results: docs }), 'utf8'), c.final(), c.getAuthTag()]);
+  write('dm.json', { salt: salt.toString('base64'), iv: iv.toString('base64'), iter, data: sealed.toString('base64') });
+  console.log(`dm notes sealed ${docs.length}`);
+}
 write('timeline.json', {
   events: entities.filter((e) => e.category === 'history').sort((a, b) => a.order - b.order)
     .map((e) => ({ id: e.id, name: e.name, era: e.era, step: e.step || null, summary: e.summary, url: `${BASE}/api/history/${e.id}.json` })),
