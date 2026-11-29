@@ -4,7 +4,8 @@ A reference site and a static JSON API for the world of Artheria, built from the
 [Artheria lore repo](https://github.com/Greiye/Artheria-Lore-Repo-2027).
 
 The lore repo is the canon and stays read-only. This project reads `ARTHERIA.md`,
-the stories and the session novels, and writes everything it derives (JSON, HTML,
+the vault notes (Characters/, Creatures/, Materials/ and the other folders), the Tales of Olde
+and the DM's folders, and writes everything it derives (JSON, HTML,
 copied pictures) into `dist/` here. Nothing is ever written back to the lore.
 
 ## What it builds
@@ -18,14 +19,14 @@ copied pictures) into `dist/` here. Nothing is ever written back to the lore.
 | Endpoint | What it gives you |
 |---|---|
 | `api/index.json` | Counts, categories, and the lore commit the build came from |
-| `api/{category}.json` | A list: `places`, `peoples`, `characters`, `groups`, `gods`, `creatures`, `artifacts`, `history`, `concepts` |
+| `api/{category}.json` | A list: `places`, `peoples`, `characters`, `groups`, `gods`, `creatures`, `artifacts`, `history`, `concepts`, `materials`, `legends`. A folder's overview note (e.g. `Artifacts Main.md`) comes as `intro` |
 | `api/{category}/{id}.json` | One entry: summary, disagreements, aliases, related entries, pictures, its lore-book section |
 | `api/articles.json`, `api/articles/{id}.json` | Every section of `ARTHERIA.md`, rendered |
 | `api/timeline.json` | History events in order, and the chronology |
 | `api/disagreements.json` | Every "Sources disagree" note and the narrators it cites |
 | `api/sources.json`, `api/sources/{id}.json` | The narrators and their leanings |
 | `api/names.json` | Canonical spellings and their variants |
-| `api/stories.json`, `api/stories/{id}.json` | The bookshelf: session novels (with full text) and the long tales inside the lore book |
+| `api/stories.json`, `api/stories/{id}.json` | The bookshelf: the Tales of Olde (`tales_of_olde: true`, with `year`), other session novels (with full text) and the long tales inside the lore book |
 | `api/lore.json` | Everything in one file, for games that import the whole world |
 
 ## Using the lore in a game
@@ -96,3 +97,16 @@ once in **Settings → Pages → Source: GitHub Actions**.
   show as a small "not in the lore repo yet" note.
 
 When the lore book keeps those conventions, new lore shows up without code changes.
+
+## Where the lore comes from
+
+| Lore repo | Becomes |
+|---|---|
+| `ARTHERIA.md` | Entries (from At a Glance), the lore book, timeline, narrators, disagreements |
+| `Locations/`, `Peoples/`, `Characters/`, `Groups and Clans/`, `Divinity, Gods/`, `Creatures/`, `Artifacts/`, `Materials/`, `The World/` | One note per entry, shown under "From the notes". A note joins the entry of the same name, or makes a new one. `Locations/<place>/Characters/` notes become characters |
+| `Stories and Lore/`, `Songs/` | Legends and songs |
+| `Tales of Olde (Past Sessions)/` | The Tales of Olde, by year: in the sidebar, on `#/tales`, and on their own shelf under the rare books |
+| `Dungeon Master Tomes-DM/`, `Story-Magicians-Tomes-DM/`, `* Author.md` | Only the sealed DM's tomes |
+
+When a note's file name differs from its entry's name in `ARTHERIA.md`, add the pair to `VAULT_SAME_AS` in `scripts/build.mjs`.
+

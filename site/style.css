@@ -1103,6 +1103,17 @@ body.exploring[data-light="magelight"] .motes { display: block; }
 }
 .rail-collapse:hover { background: var(--gilt); color: var(--walnut-deep); }
 .nav-shelf a { font-family: var(--display); font-size: 1.15rem; color: var(--gilt) !important; padding-bottom: .5rem !important; }
+.nav-tales a { padding-bottom: .2rem !important; }
+.nav-sub a { padding: .15rem 0 .15rem 1rem; font-size: .92rem; opacity: .9; }
+.nav-head {
+  margin-top: .9rem; padding-top: .9rem; padding-bottom: .35rem; border-top: 1px solid rgba(201, 162, 83, .35);
+  font-family: var(--display); font-style: italic; font-size: .9rem; color: var(--gilt); opacity: .8;
+}
+.olde-rows { position: relative; z-index: 1; margin-bottom: .75rem; }
+a.plaque { text-decoration: none; }
+a.plaque:hover, a.plaque:focus-visible { filter: brightness(1.12); }
+.intro { margin-bottom: 1.5rem; }
+.tale-meta { margin: 0 0 .25rem; font-style: italic; color: var(--ink-soft); font-size: .92rem; }
 
 .bookmark-tab {
   position: fixed; top: 0; left: 1.25rem; z-index: 60;

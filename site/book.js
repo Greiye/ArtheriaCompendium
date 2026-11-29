@@ -41,7 +41,7 @@ export async function bookView(main, h, id, startPage) {
   main.innerHTML = `
     <article class="reader-book">
       <nav class="tome-bar" aria-label="Book">
-        <a href="#/stories/story~${esc(b.id)}">Back to the bookshelf</a>
+        <a href="#/stories/${b.tales_of_olde ? 'olde' : 'story'}~${esc(b.id)}">Back to the bookshelf</a>
         <label class="tome-chapters">Chapter <select id="tomeChapter">${chapters.map((c, i) => `<option value="${i}">${esc(c.title)}</option>`).join('')}</select></label>
         <span class="tome-folio" id="tomeFolio" aria-live="polite"></span>
       </nav>
