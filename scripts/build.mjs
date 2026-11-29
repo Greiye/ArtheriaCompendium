@@ -973,6 +973,22 @@ write('index.json', {
 // site + images
 fs.cpSync(path.join(ROOT, 'site'), OUT, { recursive: true });
 
+// three.js, served from the site itself (the shelf's 3D models), named by its version
+// so a browser never mixes copies; loaded only when the shelf is opened.
+{
+  const three = path.join(ROOT, 'node_modules', 'three');
+  const { version } = JSON.parse(fs.readFileSync(path.join(three, 'package.json'), 'utf8'));
+  fs.mkdirSync(path.join(OUT, 'vendor'), { recursive: true });
+  fs.copyFileSync(path.join(three, 'build', 'three.module.min.js'), path.join(OUT, 'vendor', `three-${version}.module.js`));
+  const controls = fs.readFileSync(path.join(three, 'examples', 'jsm', 'controls', 'OrbitControls.js'), 'utf8')
+    .replace(/from 'three';/, `from './three-${version}.module.js';`);
+  fs.writeFileSync(path.join(OUT, 'vendor', `three-${version}-OrbitControls.js`), controls);
+  for (const f of ['shelf3d.js']) {
+    const p = path.join(OUT, f);
+    fs.writeFileSync(p, fs.readFileSync(p, 'utf8').replaceAll('three-0.160.0', `three-${version}`));
+  }
+}
+
 // Rare books for the top shelf: one note per book in the lore repo's Rare Books/ folder.
 // Properties hold the facts (title, author, credit, details, link, link_label, shelf, and
 // the cover: cover, cover_color, cover_veins); the text before the first ## heading is the
@@ -1027,6 +1043,7 @@ fs.cpSync(path.join(ROOT, 'site'), OUT, { recursive: true });
   for (const f of fs.readdirSync(OUT).filter((x) => x.endsWith('.js'))) {
     stamp(f, [
       [/from '\.\/([\w-]+\.js)'/g, `from './$1?v=${v}'`],
+      [/import\('\.\/([\w-]+\.js)'\)/g, `import('./$1?v=${v}')`],
       [/fetch\('featured\.json'\)/g, `fetch('featured.json?v=${v}')`],
       [/fetch\(`api\/\$\{p\}`\)/g, `fetch(\`api/\${p}?v=${v}\`)`],
     ]);
