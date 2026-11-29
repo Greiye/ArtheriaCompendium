@@ -42,9 +42,18 @@ export async function shelfView(main, h, selectedKey) {
     href: b.link, external: true, action: b.linkLabel || 'Find the book', links: b.related || [], cover: b.cover || {}, author: b.author,
   }));
 
-  // everything that can sit on a shelf
+  // the Tales of Olde, by year, on their own shelf beneath the rare books
+  const yearOf = (b) => (b.year == null ? 'undated' : b.year);
+  const olde = stories.results.filter((b) => b.tales_of_olde).map((b) => ({
+    key: `olde~${b.id}`, shape: 'book', title: b.title, subtitle: b.subtitle || (b.year ? `A tale of ${b.year}` : null),
+    label: `Tale of Olde${b.year ? ` from ${b.year}` : ''}, ${readingTime(b.words)}`, blurb: b.blurb, words: b.words,
+    href: `#/read/${b.id}`, action: 'Read it here', source: b.url, sourceLabel: 'See it in the lore repo',
+    links: [{ label: b.year ? `More from ${b.year}` : 'All the Tales of Olde', href: `#/tales/${yearOf(b)}` }],
+  }));
+
+  // everything that can sit on a shelf (a Tale of Olde stands here too only when shelf.json features it)
   const items = [
-    ...stories.results.map((b) => ({
+    ...stories.results.filter((b) => !b.tales_of_olde || b.featured).map((b) => ({
       key: `story~${b.id}`, shape: 'book', title: b.title, subtitle: b.subtitle,
       label: `${KIND[b.kind]}, ${readingTime(b.words)}`, blurb: b.blurb, words: b.words,
       href: b.article ? `#/a/${b.article}` : `#/read/${b.id}`, action: 'Read it here',
@@ -83,6 +92,7 @@ export async function shelfView(main, h, selectedKey) {
         </div>
         <div class="plank featured-plank"><span class="plaque">${esc(featured.label)}</span></div>
       </div>` : ''}
+      ${olde.length ? '<div class="olde-rows" id="oldeRows" role="group" aria-label="Tales of Olde"></div>' : ''}
       <div class="rows" id="rows"></div>
       <div class="rows-end" id="rowsEnd" aria-hidden="true"></div>
     </section>`;
@@ -242,6 +252,20 @@ export async function shelfView(main, h, selectedKey) {
     row.innerHTML = `<div class="shelf" role="group" aria-label="Shelf ${++rowCount}">${html}</div><div class="plank" aria-hidden="true"></div>`;
     rowsEl.append(row);
   }
+  // The Tales of Olde fill as many shelves as they need, in order, with a plaque under the last.
+  const oldeEl = document.getElementById('oldeRows');
+  if (oldeEl) {
+    const room = Math.max(260, oldeEl.clientWidth - 48);
+    const shelves = [[]]; let used = 0;
+    for (const it of olde) {
+      const r = render(it);
+      if (used && used + r.width + 6 > room * 0.9) { shelves.push([]); used = 0; }
+      shelves[shelves.length - 1].push(r.html); used += r.width + 6;
+    }
+    oldeEl.innerHTML = shelves.map((html, i) => `
+      <div class="shelf-row"><div class="shelf olde" role="group" aria-label="Tales of Olde, shelf ${i + 1}">${html.join('')}</div>
+      <div class="plank${i === shelves.length - 1 ? ' featured-plank' : ''}"${i === shelves.length - 1 ? '' : ' aria-hidden="true"'}>${i === shelves.length - 1 ? '<a class="plaque" href="#/tales">Tales of Olde</a>' : ''}</div></div>`).join('');
+  }
   for (let i = 0; i < 4; i++) addRow();
   const end = document.getElementById('rowsEnd');
   const more = new IntersectionObserver((entries) => {
@@ -254,7 +278,7 @@ export async function shelfView(main, h, selectedKey) {
   addEventListener('hashchange', stopIfLeft);
 
   // ---------- choosing something ----------
-  const byKey = new Map([...rare, ...items].map((it) => [it.key, it]));
+  const byKey = new Map([...rare, ...olde, ...items].map((it) => [it.key, it]));
   function select(el, { focus = false, quiet = false } = {}) {
     const it = byKey.get(el.dataset.key);
     if (!it) return;

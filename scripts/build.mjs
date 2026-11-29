@@ -101,12 +101,13 @@ function makeMarked() {
         const altText = alt || '';
         if (!/^https?:/.test(rel) && fs.existsSync(path.join(LORE, rel))) {
           existingImages.add(rel);
-          return `<figure><img loading="lazy" src="${rel}" alt="${altText.replace(/"/g, '&quot;')}">${altText ? `<figcaption>${altText}</figcaption>` : ''}</figure>`;
+          return `<figure><img loading="lazy" src="${encodeURI(rel)}" alt=""${altText.replace(/"/g, '&quot;')}">${altText ? `<figcaption>${altText}</figcaption>` : ''}</figure>`;
         }
         return `<span class="img-missing" title="${rel}">Picture not in the lore repo yet${altText ? `: ${altText}` : ''}</span>`;
       },
       link({ href, title, tokens }) {
         const inner = this.parser.parseInline(tokens);
+        if (href.startsWith('#/')) return `<a href="${href}">${inner}</a>`;
         if (href.startsWith('#')) {
           const a = articleBySlug.get(href.slice(1));
           return a ? `<a href="#/a/${a.id}">${inner}</a>` : inner;
@@ -198,6 +199,8 @@ const CATEGORIES = {
   artifacts: { name: 'Artifacts', blurb: 'Relics, weapons and materials worth a story.' },
   history: { name: 'History', blurb: 'The events of the First World, the Ice and the Heroic Age.' },
   concepts: { name: 'Magic and the world', blurb: 'How magic works, professions, and the rules of the world.' },
+  materials: { name: 'Materials', blurb: 'Dragonglass, pyroveil and the other stuff the world is made of.' },
+  legends: { name: 'Legends and songs', blurb: 'Origin stories, old tellings and the songs sung in taverns.' },
 };
 
 const entities = [];
@@ -388,6 +391,164 @@ const names = parseTable(namesHead.line, namesHead.end).map(({ cells }) => ({
   canonical: clean(cells[0]), variants: plain(cells[1]), variants_md: cells[1],
 }));
 
+// ---------- the vault: the lore repo's Obsidian folders ----------
+// Besides ARTHERIA.md, the lore repo keeps one note per thing in folders (Characters/,
+// Creatures/, Materials/...). Each note joins the entry of the same name, or becomes a
+// new entry when ARTHERIA.md doesn't have one yet. The DM's folders are never read here.
+
+const VAULT = [
+  ['Locations', 'places'], ['Peoples', 'peoples'], ['Characters', 'characters'], ['Groups and Clans', 'groups'],
+  ['Divinity, Gods', 'gods'], ['Creatures', 'creatures'], ['Artifacts', 'artifacts'], ['Materials', 'materials'],
+  ['The World', 'concepts'], ['Stories and Lore', 'legends'], ['Songs', 'legends'],
+];
+// Notes whose file name differs from the entry they describe in ARTHERIA.md.
+const VAULT_SAME_AS = {
+  'The Elven': 'Elves', 'Chalice of Godblood': 'The Chalice of the Gods', 'Thonitus Seeds': 'The Seed of Thithonus',
+  'The Rot Wizard': 'Dr. Podrigo, the Rot Wizard', 'Dr. Aldos Podrigo': 'Dr. Podrigo, the Rot Wizard', 'Derby': 'Dr. Derby',
+};
+// Entries ARTHERIA.md files under artifacts that the vault keeps under Materials.
+const MOVE_TO = { materials: ['artifacts'] };
+
+const noteTitle = (file) => file.replace(/\.md$/, '')
+  .replace(/^[^\p{L}\p{N}]+/u, '') // leading emoji
+  .replace(/^\d+\.\s*/, '').replace(/[_]/g, ' ').trim();
+// A folder's overview note opens its category page instead of becoming an entry.
+const mainNote = (t) => /(^|\W)main(\W|$)/i.test(t) || ['The Gods', 'Monsters-and-Creature-Types'].includes(t);
+
+const imageFiles = new Map();
+(function walkImages(rel) {
+  for (const f of fs.readdirSync(path.join(LORE, rel || '.'), { withFileTypes: true })) {
+    if (f.name.startsWith('.')) continue;
+    const r = rel ? path.posix.join(rel, f.name) : f.name;
+    if (f.isDirectory()) walkImages(r); else if (/\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(f.name) && !imageFiles.has(f.name)) imageFiles.set(f.name, r);
+  }
+})('');
+
+const keysOf = (name) => {
+  const n = norm(name.replace(/\s+[–—:-]\s+.*$/, '').replace(/\([^)]*\)/g, ''));
+  const keys = new Set([n, norm(name)]);
+  for (const q of name.matchAll(/[‘'“"]([^’'”"]{3,})[’'”"]/g)) keys.add(norm(q[1]));
+  return [...keys].filter(Boolean);
+};
+// Same name (ignoring "the", a subtitle after a dash, and a plural s); for characters, a
+// first name or nickname is enough ("Biliran" is "Biliran, the Scorched Earth Soldier").
+const sing = (k) => k.replace(/s$/, '');
+function findEntity(cats, title) {
+  const target = VAULT_SAME_AS[title] || title;
+  const keys = keysOf(target).map(sing);
+  const pool = entities.filter((e) => cats.includes(e.category));
+  return pool.find((e) => keysOf(e.name).map(sing).some((k) => keys.includes(k)) || keys.includes(sing(e.id)))
+    || (cats[0] === 'characters' ? pool.find((e) => keys.some((k) => k.length >= 4 && (wordRe(k).test(norm(e.name))
+      || keysOf(e.name).some((ek) => ek.length >= 4 && wordRe(ek).test(k))))) : null);
+}
+
+const vaultNotes = []; // { rel, title, entity }
+const categoryIntro = {}; // category -> rel
+const vaultUrl = (rel) => `${REPO_URL}/blob/main/${rel.split('/').map(encodeURIComponent).join('/')}`;
+function attach(category, title, rel, extra = {}) {
+  let e = findEntity([category, ...(MOVE_TO[category] || [])], title);
+  if (e && e.category !== category) { idsTaken.get(e.category).delete(e.id); e.category = category; idsTaken.get(category).add(e.id); }
+  if (!e) e = addEntity(category, title.replace(/\s+[–—]\s+.*$/, '').replace(/ Notes$/, ''), { kind: null, from_vault: true, file: rel, ...extra });
+  e.notes = e.notes || [];
+  e.notes.push({ title, path: rel });
+  vaultNotes.push({ rel, title, entity: e });
+  return e;
+}
+for (const [dir, category] of VAULT) {
+  const walk = (rel, depth) => {
+    const abs = path.join(LORE, rel);
+    if (!fs.existsSync(abs)) return;
+    for (const f of fs.readdirSync(abs, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const r = path.posix.join(rel, f.name);
+      if (f.isDirectory()) { walk(r, depth + 1); continue; }
+      if (!f.name.endsWith('.md')) continue;
+      const parts = r.split('/').slice(1, -1).map(noteTitle);
+      const title = noteTitle(f.name);
+      if (dir === 'Locations' && parts.length) {
+        // Locations/<place>/<note>: notes on that place. Locations/<place>/Characters/[<band>/]<person>
+        const place = parts[0];
+        if (parts[1] === 'Characters') {
+          const band = parts[2];
+          if (band && (title === 'Lore' || /^(A|The)\s/.test(title))) attach('groups', band, r, { kind: 'group', group: place });
+          else attach('characters', title, r, { group: band || place });
+        } else attach('places', place, r, { kind: 'settlement' });
+        continue;
+      }
+      if (mainNote(title)) {
+        if (parts.length) attach(category, parts[parts.length - 1], r, { group: dir === 'Songs' ? 'Songs' : undefined });
+        else categoryIntro[category] = r;
+        continue;
+      }
+      attach(category, parts.length ? title : title, r, {
+        group: dir === 'Songs' ? 'Songs' : dir === 'Stories and Lore' ? 'Stories and lore' : parts[parts.length - 1] || 'From the notes',
+      });
+    }
+  };
+  walk(dir, 0);
+}
+
+// Obsidian's [[links]] and ![[embeds]], made into ordinary Markdown.
+const noteTarget = new Map(); // note name (any case) -> href
+const hrefOf = (e) => `#/e/${e.category}/${e.id}`;
+function obsidian(md) {
+  return md.replace(/\r\n/g, '\n')
+    .replace(/!\[\[([^\]|#]+)(?:[|#][^\]]*)?\]\]/g, (m, f) => {
+      const rel = imageFiles.get(f.trim());
+      return rel ? `![](<${rel}>)` : '';
+    })
+    .replace(/\[\[([^\]|#]*)(?:#([^\]|]*))?(?:\|([^\]]+))?\]\]/g, (m, target, heading, label) => {
+      const text = (label || target || heading || '').trim();
+      const t = target.trim();
+      if (t === 'ARTHERIA') {
+        const a = heading && articleBySlug.get(slug(heading));
+        return `[${text}](${a ? `#/a/${a.id}` : '#/book'})`;
+      }
+      const href = noteTarget.get(t.toLowerCase()) || noteTarget.get(noteTitle(t).toLowerCase());
+      return href ? `[${text}](${href})` : text;
+    });
+}
+
+const TALES_DIR = 'Tales of Olde (Past Sessions)';
+const isAuthorNote = (f) => / Author\.md$/.test(f);
+const taleFiles = [];
+(function walkTales(rel) {
+  const abs = path.join(LORE, rel);
+  if (!fs.existsSync(abs)) return;
+  for (const f of fs.readdirSync(abs, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    const r = path.posix.join(rel, f.name);
+    if (f.isDirectory()) walkTales(r); else if (f.name.endsWith('.md') && !isAuthorNote(f.name)) taleFiles.push(r);
+  }
+})(TALES_DIR);
+const taleId = (rel) => slug(path.basename(rel).replace(/\.md$/, '').replace(/_/g, ' '));
+
+for (const e of entities) if (!noteTarget.has(e.name.toLowerCase())) noteTarget.set(e.name.toLowerCase(), hrefOf(e));
+for (const v of vaultNotes) {
+  const base = path.basename(v.rel).replace(/\.md$/, '');
+  noteTarget.set(base.toLowerCase(), hrefOf(v.entity));
+  noteTarget.set(noteTitle(base).toLowerCase(), hrefOf(v.entity));
+}
+for (const rel of taleFiles) noteTarget.set(path.basename(rel).replace(/\.md$/, '').toLowerCase(), `#/read/${taleId(rel)}`);
+
+const readNote = (rel) => obsidian(fs.readFileSync(path.join(LORE, rel), 'utf8')).replace(/^\s*#\s+[^\n]*\n/, '');
+const noteSummary = (md) => {
+  const paras = md.split(/\n\s*\n/).map((p) => p.trim()).filter((p) => p && !/^(#|>|!|\||-{3,}|\*{3,})/.test(p));
+  const p = paras.find((x) => plain(x).length > 60) || paras[0] || '';
+  const t = plain(p);
+  return t.length > 320 ? `${t.slice(0, t.lastIndexOf(' ', 320))}…` : t;
+};
+for (const v of vaultNotes) {
+  const md = readNote(v.rel);
+  const n = v.entity.notes.find((x) => x.path === v.rel);
+  Object.assign(n, { html: render(md), words: plain(md).split(' ').filter(Boolean).length, url: vaultUrl(v.rel) });
+  if (!v.entity.summary_md) v.entity.summary_md = noteSummary(md);
+}
+for (const e of entities.filter((x) => x.from_vault)) e.line = null;
+const intros = Object.fromEntries(Object.entries(categoryIntro).map(([c, rel]) => {
+  const md = readNote(rel);
+  return [c, { path: rel, url: vaultUrl(rel), html: render(md) }];
+}));
+console.log(`vault notes ${vaultNotes.length}, new entries ${entities.filter((x) => x.from_vault).length}`);
+
 // ---------- linking ----------
 
 const articleIndex = new Map();
@@ -415,7 +576,7 @@ for (const e of entities) {
   e.article = a ? a.id : null;
   e.summary_html = render(e.summary_md);
   e.summary = plain(e.summary_md);
-  e.source = { file: MASTER, line: e.line + 1, url: lineUrl(e.line) };
+  e.source = e.from_vault ? { file: e.file, url: vaultUrl(e.file) } : { file: MASTER, line: e.line + 1, url: lineUrl(e.line) };
   if (a) e.images = a.images;
   e.disagreements.forEach((d) => { d.where = { type: 'entity', category: e.category, id: e.id }; });
 }
@@ -454,13 +615,15 @@ const stories = [];
 const storyHtml = new Map();
 function addBook(rel, kind, title) {
   const file = path.join(LORE, rel);
-  if (!fs.existsSync(file)) { console.warn(`shelf: ${rel} is not in the lore repo, skipped`); return; }
+  if (!fs.existsSync(file)) { console.warn(`shelf: ${rel} is not in the lore repo, skipped`); return null; }
   const f = path.basename(rel);
-  const body = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
-  const t = /^#\s+(.+)$/m.exec(body);
-  const full = title || (t ? clean(t[1]) : f.replace(/\.md$/, '').replace(/-/g, ' '));
-  const id = slug(f.replace(/\.md$/, ''));
-  if (storyHtml.has(id)) return;
+  const body = obsidian(fs.readFileSync(file, 'utf8'));
+  // the first # heading is the title only when the file opens with it; later ones are chapters
+  const head = body.split('\n').filter((l) => l.trim()).slice(0, 5).join('\n');
+  const t = /^#\s+(.+)$/m.exec(head);
+  const full = title || (t ? clean(t[1]) : f.replace(/\.md$/, '').replace(/[-_]/g, ' ').replace(/\s+/g, ' ').trim());
+  const id = slug(f.replace(/\.md$/, '').replace(/_/g, ' '));
+  if (storyHtml.has(id)) return stories.find((s) => s.id === id);
   const withoutTitle = t ? body.replace(t[0], '') : body;
   storyHtml.set(id, render(withoutTitle));
   stories.push({
@@ -468,14 +631,28 @@ function addBook(rel, kind, title) {
     words: plain(body).split(' ').length, blurb: blurb(withoutTitle), article: null,
     path: rel, url: `${REPO_URL}/blob/main/${rel.split('/').map(encodeURIComponent).join('/')}`,
   });
+  return stories[stories.length - 1];
 }
 // Books featured by hand: shelf.json at the root of this repo lists lore-repo paths.
 const shelfFile = path.join(ROOT, 'shelf.json');
 const shelf = fs.existsSync(shelfFile) ? JSON.parse(fs.readFileSync(shelfFile, 'utf8')) : { books: [] };
 for (const b of shelf.books || []) {
   const entry = typeof b === 'string' ? { path: b } : b;
-  addBook(entry.path, entry.kind || 'session', entry.title);
+  const s = addBook(entry.path, entry.kind || 'session', entry.title);
+  if (s) s.featured = true;
 }
+// Tales of Olde: every session novel in the lore repo's "Tales of Olde (Past Sessions)"
+// folder, by year. The DM's author notes beside them stay in the DM's tomes.
+for (const rel of taleFiles) {
+  const s = addBook(rel, 'session');
+  if (!s) continue;
+  const y = rel.split('/')[1];
+  s.tales_of_olde = true;
+  s.year = /^\d{4}$/.test(y) ? Number(y) : null;
+}
+const tales = stories.filter((s) => s.tales_of_olde)
+  .sort((a, b) => (a.year ?? 9999) - (b.year ?? 9999) || a.full_title.localeCompare(b.full_title));
+const taleYears = [...new Set(tales.map((t) => t.year))].map((year) => ({ year, count: tales.filter((t) => t.year === year).length }));
 // Any .md in the lore repo's stories/ and sessions/ folders is shelved too.
 for (const dir of ['stories', 'sessions']) {
   const d = path.join(LORE, dir);
@@ -512,7 +689,7 @@ const meta = { lore_repo: REPO_URL, lore_commit: loreCommit, built_at: builtAt }
 
 for (const [cat, info] of Object.entries(CATEGORIES)) {
   const list = entities.filter((e) => e.category === cat);
-  write(`${cat}.json`, { ...info, id: cat, count: list.length, results: list.map((e) => ({ id: e.id, name: e.name, kind: e.kind, group: e.group, summary: e.summary, url: `${BASE}/api/${cat}/${e.id}.json` })) });
+  write(`${cat}.json`, { ...info, id: cat, count: list.length, intro: intros[cat] || null, results: list.map((e) => ({ id: e.id, name: e.name, kind: e.kind, group: e.group, summary: e.summary, url: `${BASE}/api/${cat}/${e.id}.json` })) });
   for (const e of list) write(`${cat}/${e.id}.json`, { ...pub(e), disagreements: e.disagreements.map(dPub) });
 }
 write('articles.json', { count: articles.length, results: articles.map((a) => ({ id: a.id, title: a.title, level: a.level, path: a.path, parent: a.parent, words: a.words, url: `${BASE}/api/articles/${a.id}.json` })) });
@@ -539,7 +716,7 @@ for (const s of stories.filter((x) => storyHtml.has(x.id))) write(`stories/${s.i
 // courtesy lock for a public site, not real secrecy: the password lives in this repo.
 {
   const DM_PASSWORD = process.env.DM_PASSWORD || 'Variegated';
-  const DM_DIR = 'Story-Magicians-Tomes-DM';
+  const DM_DIRS = ['Dungeon Master Tomes-DM', 'Story-Magicians-Tomes-DM'];
   const files = [];
   const walk = (rel) => {
     const abs = path.join(LORE, rel);
@@ -549,7 +726,7 @@ for (const s of stories.filter((x) => storyHtml.has(x.id))) write(`stories/${s.i
       if (f.isDirectory()) walk(r); else if (f.name.endsWith('.md')) files.push(r);
     }
   };
-  walk(DM_DIR);
+  DM_DIRS.forEach(walk);
   const findAuthor = (rel) => {
     const abs = path.join(LORE, rel);
     if (!fs.existsSync(abs)) return;
@@ -560,14 +737,17 @@ for (const s of stories.filter((x) => storyHtml.has(x.id))) write(`stories/${s.i
   };
   findAuthor('Tales of Olde (Past Sessions)');
 
-  const seen = new Set();
-  const docs = files.map((rel) => {
+  const seen = new Set(); const bodies = new Set();
+  const docs = files.filter((rel) => { // a note kept at the same place in both DM folders shows once, from the first
+    const k = rel.split('/').slice(1).join('/');
+    if (bodies.has(k)) return false; bodies.add(k); return true;
+  }).map((rel) => {
     const body = fs.readFileSync(path.join(LORE, rel), 'utf8').replace(/\r\n/g, '\n')
       .replace(/!\[\[[^\]]*\]\]/g, '') // Obsidian embeds
       .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2').replace(/\[\[([^\]]+)\]\]/g, '$1'); // Obsidian links, as text
     const parts = rel.split('/');
     const file = parts.pop().replace(/\.md$/, '');
-    const folder = parts[0] === DM_DIR ? parts.slice(1).join(' / ') : 'Author’s notes';
+    const folder = DM_DIRS.includes(parts[0]) ? parts.slice(1).join(' / ') : 'Author’s notes';
     let id = slug(`${folder} ${file}`) || 'note'; while (seen.has(id)) id += '-2'; seen.add(id);
     return { id, title: file, folder, words: plain(body).split(' ').filter(Boolean).length, path: rel, html: render(body) };
   });
@@ -666,7 +846,8 @@ write('search.json', [
 write('lore.json', {
   ...meta,
   entities: Object.fromEntries(Object.keys(CATEGORIES).map((c) => [c, entities.filter((e) => e.category === c).map((e) => {
-    const { summary_html, images, ...rest } = pub(e); return { ...rest, disagreements: e.disagreements.map((d) => d.text) };
+    const { summary_html, images, notes, ...rest } = pub(e);
+    return { ...rest, notes: (notes || []).map(({ html, ...n }) => n), disagreements: e.disagreements.map((d) => d.text) };
   })])),
   disagreements: disagreements.map(({ html, text_md, ...d }) => d),
   sources: sources.map(({ keys, ...s }) => s),
@@ -676,6 +857,7 @@ write('lore.json', {
 const counts = { ...Object.fromEntries(Object.keys(CATEGORIES).map((c) => [c, entities.filter((e) => e.category === c).length])), articles: articles.length, disagreements: disagreements.length, sources: sources.length, names: names.length, stories: stories.length };
 write('index.json', {
   name: 'Artheria Compendium API', ...meta, counts,
+  tales_of_olde: { count: tales.length, years: taleYears },
   categories: Object.entries(CATEGORIES).map(([id, c]) => ({ id, ...c, count: counts[id], url: `${BASE}/api/${id}.json` })),
   endpoints: {
     category: BASE + '/api/{category}.json', entry: BASE + '/api/{category}/{id}.json', articles: BASE + '/api/articles.json', article: BASE + '/api/articles/{id}.json',

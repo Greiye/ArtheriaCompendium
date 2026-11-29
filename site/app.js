@@ -80,6 +80,7 @@ async function category(id) {
       <p class="crumbs"><a href="#/">Artheria</a></p>
       <h1>${esc(cat.name)}</h1>
       <p class="kind">${esc(cat.blurb)}</p>
+      ${cat.intro ? `<div class="prose intro">${cat.intro.html}<p class="cites"><a href="${cat.intro.url}" target="_blank" rel="noopener">See this note in the lore repo</a></p></div>` : ''}
       ${[...groups].map(([g, list]) => `
         ${g && groups.size > 1 ? `<h2 class="group-title">${esc(g)}</h2>` : ''}
         <ul class="index">${list.map((e) => `
@@ -105,11 +106,13 @@ async function entity(cat, id) {
         ${article ? `<h2>From the lore book</h2>${article.html}
           ${article.full ? '' : `<p><a href="#/a/${article.id}">Read the whole section</a></p>`}
           ${!article.full && article.children.length ? childList(article) : ''}` : ''}
+        ${(e.notes || []).map((n) => `<h2>${e.notes.length > 1 ? `From the notes: ${esc(n.title)}` : 'From the notes'}</h2>${n.html || ''}
+          <p class="cites"><a href="${n.url}" target="_blank" rel="noopener">See this note in the lore repo</a></p>`).join('')}
       </div>
       ${e.related.length ? `<h2>Related</h2><ul class="links">${e.related.map((r) => `<li><a href="#/e/${r.category}/${r.id}">${esc(r.name)}</a></li>`).join('')}</ul>` : ''}
       ${e.mentioned_in.length ? `<h2>Mentioned in the lore book</h2><ul class="links">${e.mentioned_in.map((a) => `<li><a href="#/a/${a.id}">${esc(a.title)}</a></li>`).join('')}</ul>` : ''}
       <div class="meta">
-        <p><a href="${e.source.url}" target="_blank" rel="noopener">See this in ARTHERIA.md, line ${e.source.line}</a></p>
+        ${e.source.line ? `<p><a href="${e.source.url}" target="_blank" rel="noopener">See this in ARTHERIA.md, line ${e.source.line}</a></p>` : ''}
         <p><a href="api/${cat}/${id}.json">This entry as JSON</a></p>
       </div>
     </article>`;
@@ -229,6 +232,31 @@ const readingTime = (words) => {
   const h = Math.round(min / 30) / 2;
   return `about ${h} ${h === 1 ? 'hour' : 'hours'} to read`;
 };
+
+// ---------- Tales of Olde: the past sessions, written up, by year ----------
+
+const yearKey = (y) => (y == null ? 'undated' : String(y));
+const yearName = (y) => (y == null ? 'Undated' : String(y));
+async function talesView(year) {
+  const all = (await get('stories.json')).results.filter((s) => s.tales_of_olde);
+  const years = [...new Set(all.map((t) => t.year))];
+  const shown = year ? years.filter((y) => yearKey(y) === year) : years;
+  if (year && !shown.length) throw new Error('no such year');
+  main.innerHTML = `
+    <article class="page tales">
+      <p class="crumbs"><a href="#/stories">The bookshelf</a>${year ? ' / <a href="#/tales">Tales of Olde</a>' : ''}</p>
+      <h1>${year ? `Tales of Olde, ${esc(yearName(shown[0]))}` : 'Tales of Olde'}</h1>
+      <p class="kind">The past sessions at the table, written up as stories.</p>
+      ${shown.map((y) => `
+        ${year ? '' : `<h2 class="group-title"><a href="#/tales/${yearKey(y)}">${esc(yearName(y))}</a></h2>`}
+        <ul class="index">${all.filter((t) => t.year === y).map((t) => `
+          <li><h3><a href="#/read/${t.id}">${esc(t.full_title)}</a></h3>
+          <p class="tale-meta">${esc(readingTime(t.words))}. <a href="${t.url}" target="_blank" rel="noopener">See it in the lore repo</a></p>
+          ${t.blurb ? `<p>${esc(t.blurb)}</p>` : ''}</li>`).join('')}
+        </ul>`).join('')}
+      <div class="meta"><p><a href="#/stories">See them on the bookshelf</a></p><p><a href="api/stories.json">The bookshelf as JSON</a></p></div>
+    </article>`;
+}
 
 async function storiesView(selectedKey) {
   await shelfView(main, { get, sound, esc, CLOTH, hash, KIND, splitLetters, readingTime }, selectedKey);
@@ -407,6 +435,7 @@ async function route() {
       case 'sources': await sourcesView(); break;
       case 's': await sourceView(parts[1]); break;
       case 'stories': await storiesView(parts[1]); break;
+      case 'tales': await talesView(parts[1]); break;
       case 'read': await bookView(main, { get, sound, esc, KIND, readingTime }, parts[1], parts[2]); break;
       case 'api': await apiView(); break;
       case 'dm': await dmView(main, sound, parts[1]); break;
@@ -425,7 +454,15 @@ async function route() {
 
 (async function start() {
   [INDEX, { results: SOURCES }] = await Promise.all([get('index.json'), get('sources.json')]);
-  document.getElementById('nav').innerHTML = '<li class="nav-shelf"><a href="#/stories">The bookshelf</a></li>' + INDEX.categories.map((c) => `<li><a href="#/c/${c.id}">${esc(c.name)}<span>${c.count}</span></a></li>`).join('');
+  // The sidebar: the bookshelf, then the Tales of Olde by year, then the lore by kind.
+  const olde = INDEX.tales_of_olde || { count: 0, years: [] };
+  document.getElementById('nav').innerHTML = [
+    '<li class="nav-shelf"><a href="#/stories">The bookshelf</a></li>',
+    olde.count ? `<li class="nav-shelf nav-tales"><a href="#/tales">Tales of Olde<span>${olde.count}</span></a></li>` : '',
+    ...olde.years.map((y) => `<li class="nav-sub"><a href="#/tales/${yearKey(y.year)}">${esc(yearName(y.year))}<span>${y.count}</span></a></li>`),
+    '<li class="nav-head" aria-hidden="true">The lore, by kind</li>',
+    ...INDEX.categories.map((c) => `<li><a href="#/c/${c.id}">${esc(c.name)}<span>${c.count}</span></a></li>`),
+  ].join('');
   const commit = INDEX.lore_commit ? INDEX.lore_commit.slice(0, 7) : null;
   document.getElementById('built').innerHTML = `Built ${new Date(INDEX.built_at).toLocaleDateString(undefined, { dateStyle: 'medium' })} from <a href="${INDEX.lore_repo}" target="_blank" rel="noopener">the lore repo</a>${commit ? ` at ${commit}` : ''}.`;
   window.addEventListener('hashchange', route);
