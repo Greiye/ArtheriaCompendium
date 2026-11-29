@@ -424,6 +424,13 @@ const propsOf = (rel) => {
   return propsCache.get(rel);
 };
 const listOf = (v) => (v == null || v === '' ? [] : [].concat(v).map(String));
+// A property that names a picture in the lore repo ("[[file.webp]]" or "file.webp"):
+// its site path, and the picture is copied into the build.
+const pictureProp = (ref) => {
+  const rel = imageFiles.get(String(ref || '').replace(/^!?\[\[|\]\]$/g, '').split('|')[0].trim());
+  if (rel) existingImages.add(rel);
+  return rel ? encodeURI(rel) : null;
+};
 
 const VAULT = [
   ['Locations', 'places'], ['Peoples', 'peoples'], ['Characters', 'characters'], ['Groups and Clans', 'groups'],
@@ -724,6 +731,8 @@ function addBook(rel, kind, title) {
   stories.push({
     id, full_title: full, ...splitTitle(full), kind,
     words: plain(body).split(' ').length, blurb: blurb(withoutTitle), article: null,
+    symbol: pictureProp(propsOf(rel).symbol), // the mark on its cover and spine
+    frontispiece: pictureProp(propsOf(rel).frontispiece), // the plate facing its title page
     path: rel, url: `${REPO_URL}/blob/main/${rel.split('/').map(encodeURIComponent).join('/')}`,
   });
   return stories[stories.length - 1];
@@ -758,7 +767,7 @@ const talesParent = articles.find((a) => a.title.startsWith('History and Lore'))
 for (const a of articles.filter((x) => talesParent && x.parent === talesParent.id && x.words >= 300)) {
   stories.push({
     id: `tale-${a.id}`, full_title: a.title, ...splitTitle(a.title), kind: 'tale',
-    words: a.words, blurb: blurb(lines.slice(a.line + 1, a.end).join('\n')), article: a.id,
+    words: a.words, blurb: blurb(lines.slice(a.line + 1, a.end).join('\n')), article: a.id, symbol: null, frontispiece: null,
     path: MASTER, url: a.source.url,
   });
 }
@@ -973,11 +982,6 @@ fs.cpSync(path.join(ROOT, 'site'), OUT, { recursive: true });
   const dir = 'Rare Books';
   const files = fs.existsSync(path.join(LORE, dir))
     ? fs.readdirSync(path.join(LORE, dir)).filter((f) => f.endsWith('.md') && !mainNote(noteTitle(f))).sort() : [];
-  const picture = (ref) => {
-    const rel = imageFiles.get(String(ref || '').replace(/^!?\[\[|\]\]$/g, '').split('|')[0].trim());
-    if (rel) existingImages.add(rel);
-    return rel ? encodeURI(rel) : null;
-  };
   let label = null;
   const books = files.map((f) => {
     const rel = `${dir}/${f}`;
@@ -997,7 +1001,7 @@ fs.cpSync(path.join(ROOT, 'site'), OUT, { recursive: true });
       details: listOf(props.details), blurb: plain(intro),
       link: props.link || null, linkLabel: props.link_label || null,
       related: items('related').map((l) => /^\[([^\]]+)\]\(([^)]+)\)$/.exec(l)).filter(Boolean).map((m) => ({ label: m[1], href: m[2] })),
-      cover: { image: picture(props.cover), base: props.cover_color || null, veins: listOf(props.cover_veins) },
+      cover: { image: pictureProp(props.cover), base: props.cover_color || null, veins: listOf(props.cover_veins) },
       visions: items('visions').map((l) => /^!\[[^\]]*\]\(<?([^)>]+)>?\)\s*(.*)$/.exec(l)).filter(Boolean)
         .map((m) => { existingImages.add(m[1]); return { src: encodeURI(m[1]), caption: m[2].trim() }; }),
     };

@@ -113,4 +113,6 @@ The Compendium holds no lore of its own; everything it shows comes from the lore
 
 - `aliases`: when a note's file name differs from its entry's name in `ARTHERIA.md` (`Peoples/The Elven.md` has `aliases: [Elves]`). Aliases also work as `[[link]]` targets.
 - `type: overview`: the note introduces its folder's category instead of being an entry (as notes named `… Main` do).
+- `symbol` (on a story or session note): a picture in the lore repo, as `"[[file.webp]]"`, shown on the book's cover and spine on the shelf and on its cover in the reader. Books without one bear the diamond of Artheria.
+- `frontispiece` (on a story or session note): a picture shown on the page facing the title page, in place of the marbled endpaper.
 

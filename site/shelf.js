@@ -34,7 +34,7 @@ export async function shelfView(main, h, selectedKey) {
   const { get, sound, esc, CLOTH, hash, KIND, splitLetters, readingTime } = h;
   const [stories, index] = await Promise.all([get('stories.json'), get('index.json')]);
   const lists = await Promise.all(index.categories.map((c) => get(`${c.id}.json`)));
-  // rare books chosen by hand (site/featured.json), shown face out on the top shelf
+  // rare books (the lore repo's Rare Books/ notes, built into featured.json), shown face out on the top shelf
   const featured = await fetch('featured.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const rare = (featured?.books || []).map((b) => ({
     key: `featured~${b.id}`, shape: 'featured', title: b.title, subtitle: `by ${b.author}${b.credit ? `. ${b.credit}` : ''}`,
@@ -48,7 +48,7 @@ export async function shelfView(main, h, selectedKey) {
   const olde = stories.results.filter((b) => b.tales_of_olde).map((b) => ({
     key: `olde~${b.id}`, shape: 'book', title: b.title, subtitle: b.subtitle || (b.year ? `A tale of ${b.year}` : null),
     label: `Tale of Olde${b.year ? ` from ${b.year}` : ''}, ${readingTime(b.words)}`, blurb: b.blurb, words: b.words,
-    href: `#/read/${b.id}`, action: 'Read it here', source: b.url, sourceLabel: 'See it in the lore repo',
+    href: `#/read/${b.id}`, action: 'Read it here', source: b.url, sourceLabel: 'See it in the lore repo', symbol: b.symbol,
     links: [{ label: b.year ? `More from ${b.year}` : 'All the Tales of Olde', href: `#/tales/${yearOf(b)}` }],
   }));
 
@@ -57,7 +57,7 @@ export async function shelfView(main, h, selectedKey) {
     ...stories.results.filter((b) => !b.tales_of_olde || b.featured).map((b) => ({
       key: `story~${b.id}`, shape: 'book', title: b.title, subtitle: b.subtitle,
       label: `${KIND[b.kind]}, ${readingTime(b.words)}`, blurb: b.blurb, words: b.words,
-      href: b.article ? `#/a/${b.article}` : `#/read/${b.id}`, action: 'Read it here',
+      href: b.article ? `#/a/${b.article}` : `#/read/${b.id}`, action: 'Read it here', symbol: b.symbol,
       source: b.url, sourceLabel: b.kind === 'tale' ? 'See it in ARTHERIA.md' : 'See it in the lore repo',
     })),
     ...interleave(index.categories.map((c, i) => lists[i].results.map((e) => ({
@@ -125,6 +125,11 @@ export async function shelfView(main, h, selectedKey) {
   const next = () => { if (pending) { const p = pending; pending = null; return p; } return feed.next().value; };
 
   // ---------- drawing each thing ----------
+  // Every book bears a symbol on its cover and spine: its own, when its note in the lore
+  // repo names one (the `symbol` property), else the diamond of Artheria.
+  const mark = (it, cls) => (it.symbol
+    ? `<img class="${cls} symbol" src="${esc(it.symbol)}" alt="" loading="lazy" draggable="false">`
+    : `<svg class="${cls}" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3 37 20 20 37 3 20Z M20 11 29 20 20 29 11 20Z" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="20" cy="20" r="2" fill="currentColor"/></svg>`);
   let serial = 0;
   function render(it) {
     const id = serial++;
@@ -142,9 +147,9 @@ export async function shelfView(main, h, selectedKey) {
               <span class="cover-kind">${esc(it.label.split(',')[0])}</span>
               <span class="cover-title">${esc(it.title)}</span>
               ${it.subtitle ? `<span class="cover-sub">${esc(it.subtitle)}</span>` : ''}
-              <svg class="cover-mark" viewBox="0 0 40 40"><path d="M20 3 37 20 20 37 3 20Z M20 11 29 20 20 29 11 20Z" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="20" cy="20" r="2" fill="currentColor"/></svg>
+              ${mark(it, 'cover-mark')}
             </span></span>
-            <span class="face spine"><span class="spine-title">${esc(it.title)}</span></span>
+            <span class="face spine">${mark(it, 'spine-mark')}<span class="spine-title">${esc(it.title)}</span></span>
             <span class="face pages"></span><span class="face top"></span><span class="face back"></span>
           </span>
         </button>` };
