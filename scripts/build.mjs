@@ -101,7 +101,7 @@ function makeMarked() {
         const altText = alt || '';
         if (!/^https?:/.test(rel) && fs.existsSync(path.join(LORE, rel))) {
           existingImages.add(rel);
-          return `<figure><img loading="lazy" src="${encodeURI(rel)}" alt=""${altText.replace(/"/g, '&quot;')}">${altText ? `<figcaption>${altText}</figcaption>` : ''}</figure>`;
+          return `<figure><img loading="lazy" src="${encodeURI(rel)}" alt="${altText.replace(/"/g, '&quot;')}">${altText ? `<figcaption>${altText}</figcaption>` : ''}</figure>`;
         }
         return `<span class="img-missing" title="${rel}">Picture not in the lore repo yet${altText ? `: ${altText}` : ''}</span>`;
       },
