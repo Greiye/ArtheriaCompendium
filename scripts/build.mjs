@@ -451,22 +451,35 @@ const blurb = (md, n = 320) => { const p = plain(firstParagraph(md)); return p.l
 
 const stories = [];
 const storyHtml = new Map();
+function addBook(rel, kind, title) {
+  const file = path.join(LORE, rel);
+  if (!fs.existsSync(file)) { console.warn(`shelf: ${rel} is not in the lore repo, skipped`); return; }
+  const f = path.basename(rel);
+  const body = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+  const t = /^#\s+(.+)$/m.exec(body);
+  const full = title || (t ? clean(t[1]) : f.replace(/\.md$/, '').replace(/-/g, ' '));
+  const id = slug(f.replace(/\.md$/, ''));
+  if (storyHtml.has(id)) return;
+  const withoutTitle = t ? body.replace(t[0], '') : body;
+  storyHtml.set(id, render(withoutTitle));
+  stories.push({
+    id, full_title: full, ...splitTitle(full), kind,
+    words: plain(body).split(' ').length, blurb: blurb(withoutTitle), article: null,
+    path: rel, url: `${REPO_URL}/blob/main/${rel.split('/').map(encodeURIComponent).join('/')}`,
+  });
+}
+// Books featured by hand: shelf.json at the root of this repo lists lore-repo paths.
+const shelfFile = path.join(ROOT, 'shelf.json');
+const shelf = fs.existsSync(shelfFile) ? JSON.parse(fs.readFileSync(shelfFile, 'utf8')) : { books: [] };
+for (const b of shelf.books || []) {
+  const entry = typeof b === 'string' ? { path: b } : b;
+  addBook(entry.path, entry.kind || 'session', entry.title);
+}
+// Any .md in the lore repo's stories/ and sessions/ folders is shelved too.
 for (const dir of ['stories', 'sessions']) {
   const d = path.join(LORE, dir);
   if (!fs.existsSync(d)) continue;
-  for (const f of fs.readdirSync(d).filter((f) => f.endsWith('.md')).sort()) {
-    const body = fs.readFileSync(path.join(d, f), 'utf8').replace(/\r\n/g, '\n');
-    const t = /^#\s+(.+)$/m.exec(body);
-    const full = t ? clean(t[1]) : f.replace(/\.md$/, '').replace(/-/g, ' ');
-    const id = slug(f.replace(/\.md$/, ''));
-    const withoutTitle = t ? body.replace(t[0], '') : body;
-    storyHtml.set(id, render(withoutTitle));
-    stories.push({
-      id, full_title: full, ...splitTitle(full), kind: dir === 'stories' ? 'story' : 'session',
-      words: plain(body).split(' ').length, blurb: blurb(withoutTitle), article: null,
-      path: `${dir}/${f}`, url: `${REPO_URL}/blob/main/${dir}/${f}`,
-    });
-  }
+  for (const f of fs.readdirSync(d).filter((f) => f.endsWith('.md')).sort()) addBook(`${dir}/${f}`, dir === 'stories' ? 'story' : 'session');
 }
 const talesParent = articles.find((a) => a.title.startsWith('History and Lore'));
 for (const a of articles.filter((x) => talesParent && x.parent === talesParent.id && x.words >= 300)) {
