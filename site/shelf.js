@@ -4,10 +4,6 @@
 // maps, specimen jars, and more books — with old unlabelled tomes, candles and
 // pots between them. When everything has been shelved, it all appears again in
 // a new order, so the shelves never run out.
-//
-// Everything is modelled in 3D from primitives (shelf3d.js): the shelf shows each
-// thing as a still picture, and taking one down opens it in a live view beside its
-// card, to turn, zoom and move about. Without WebGL the shelf falls back to drawings.
 
 const SHAPE = {
   characters: 'statue', gods: 'idol', artifacts: 'relic', history: 'scroll', concepts: 'paper',
@@ -37,9 +33,6 @@ function interleave(groups) {
 export async function shelfView(main, h, selectedKey) {
   const { get, sound, esc, CLOTH, hash, KIND, splitLetters, readingTime } = h;
   const [stories, index] = await Promise.all([get('stories.json'), get('index.json')]);
-  const three = await import('./shelf3d.js').catch(() => null);
-  let studio = null;
-  try { studio = three && three.createStudio(); } catch { studio = null; }
   const lists = await Promise.all(index.categories.map((c) => get(`${c.id}.json`)));
   // rare books (the lore repo's Rare Books/ notes, built into featured.json), shown face out on the top shelf
   const featured = await fetch('featured.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
@@ -90,32 +83,18 @@ export async function shelfView(main, h, selectedKey) {
                 </span>
               </span>`);
 
-  // The pictures and type painted onto the models must be ready before they are drawn.
-  const loaded = new Map();
-  const loadImage = (src) => new Promise((done) => {
-    const im = new Image(); im.decoding = 'async';
-    im.onload = () => { loaded.set(src, im); done(); }; im.onerror = () => done(); im.src = src;
-  });
-  if (studio) {
-    const srcs = [...stories.results.map((b) => b.symbol), ...rare.map((b) => b.cover?.image)].filter(Boolean);
-    await Promise.all([...new Set(srcs)].map(loadImage).concat(document.fonts ? [document.fonts.load('20px "IM Fell English"').catch(() => {})] : []));
-  }
-  const phone = matchMedia('(max-width: 900px)').matches;
-  const env = { CLOTH, hash, phone, symbolImage: (s) => loaded.get(s) || null, coverImage: (s) => loaded.get(s) || null };
-  const picture = (key, it) => { try { return studio.picture(`${key}${phone ? '~p' : ''}`, it, env); } catch { return null; } };
-
   main.innerHTML = `
-    <section class="library${studio ? ' in-3d' : ''}" aria-label="The library shelves">
+    <section class="book-detail page" id="detail" aria-live="polite"></section>
+    <section class="library" aria-label="The library shelves">
       ${rare.length ? `
       <div class="featured-row">
         <div class="shelf featured" role="group" aria-label="${esc(featured.label)}">
           <div class="vision" id="vision" aria-hidden="true"></div>
           ${rare.map((b) => `
-            <button type="button" class="item item-featured" data-key="${esc(b.key)}" aria-haspopup="dialog" aria-label="${esc(b.title)}, by ${esc(b.author)}"
+            <button type="button" class="item item-featured" data-key="${esc(b.key)}" aria-pressed="false" aria-label="${esc(b.title)}, by ${esc(b.author)}"
               style="${coverVars(b)}">
-              ${(() => { const pic = studio && picture(b.key, b); return pic
-                ? `<img class="r3d" src="${pic.url}" width="${pic.w}" height="${pic.h}" alt="" draggable="false">`
-                : `${coverHTML(b)}<span class="stand" aria-hidden="true"></span>`; })()}
+              ${coverHTML(b)}
+              <span class="stand" aria-hidden="true"></span>
             </button>`).join('')}
         </div>
         <div class="plank featured-plank"><span class="plaque">${esc(featured.label)}</span></div>
@@ -127,6 +106,7 @@ export async function shelfView(main, h, selectedKey) {
 
   const rowsEl = document.getElementById('rows');
   const library = main.querySelector('.library');
+  let selectedEl = null;
 
   // ---------- the stream of things to shelve ----------
   const fr = rng(77);
@@ -153,18 +133,10 @@ export async function shelfView(main, h, selectedKey) {
   let serial = 0;
   function render(it) {
     const id = serial++;
-    if (studio) {
-      const pic = it.filler ? picture(`filler~${it.shape}~${it.seed}`, it) : picture(it.key, it);
-      if (pic) {
-        const img = `<img class="r3d${pic.glow ? ' glow' : ''}" src="${pic.url}" width="${pic.w}" height="${pic.h}" alt="" draggable="false">`;
-        if (it.filler) return { width: pic.w, html: `<span class="filler f3d${pic.flame ? ' candle' : ''}" aria-hidden="true">${img}</span>` };
-        return { width: pic.w, html: `<button type="button" class="item item-3d item-${it.shape}" data-key="${esc(it.key)}" data-n="${id}" aria-haspopup="dialog" aria-label="${esc(it.title)}" title="${esc(it.title)}">${img}</button>` };
-      }
-    }
     if (it.filler) return fillerHtml(it);
     const [cloth, ink] = CLOTH[hash(it.key) % CLOTH.length];
     const r = rng(hash(it.key));
-    const attrs = `type="button" class="item item-${it.shape}" data-key="${esc(it.key)}" data-n="${id}" aria-haspopup="dialog" aria-label="${esc(it.title)}" title="${esc(it.title)}"`;
+    const attrs = `type="button" class="item item-${it.shape}" data-key="${esc(it.key)}" data-n="${id}" aria-pressed="false" aria-label="${esc(it.title)}" title="${esc(it.title)}"`;
     if (it.shape === 'book') {
       const depth = Math.round(Math.min(60, Math.max(18, 10 + Math.sqrt(it.words || 400) / 2.2)));
       const height = 13 + (hash(`${it.key}h`) % 5) * 0.55;
@@ -345,136 +317,44 @@ export async function shelfView(main, h, selectedKey) {
     requestAnimationFrame(turn);
   }
 
-  // ---------- taking something down ----------
-  // Clicking a thing on the shelf takes it down: its model rises out of the shelf into
-  // the middle of the room with its card beside it (beneath it on a phone). The model
-  // turns by dragging or press and hold, zooms by pinching or scrolling, and moves with
-  // two fingers or the right mouse button.
+  // ---------- choosing something ----------
   const byKey = new Map([...rare, ...olde, ...items].map((it) => [it.key, it]));
-  const clip = (t, n) => (t && t.length > n ? `${t.slice(0, t.lastIndexOf(' ', n))}…` : t || '');
-  const textOf = (html) => { const d = document.createElement('div'); d.innerHTML = html || ''; d.querySelectorAll('h1,h2,h3,h4,figure,table,hr').forEach((x) => x.remove()); return [...d.querySelectorAll('p,li,blockquote')].map((x) => x.textContent.trim()).filter(Boolean); };
-  // More of the thing than the shelf card shows: the opening of a story, or the entry's own words.
-  async function preview(it) {
-    const [kind, id] = it.key.split('~');
-    try {
-      if (kind === 'story' || kind === 'olde') {
-        const s = stories.results.find((b) => b.id === id);
-        if (s && !s.article) return textOf((await get(`stories/${id}.json`)).html);
-        if (s?.article) return textOf((await get(`articles/${s.article}.json`)).html);
-      } else if (kind !== 'featured') {
-        const e = await get(`${kind}/${id}.json`);
-        return [...textOf(e.summary_html), ...(e.notes || []).flatMap((n) => textOf(n.html))];
-      }
-    } catch { /* the card keeps its blurb */ }
-    return it.blurb ? [it.blurb] : [];
-  }
-  const firstWords = (paras, n) => {
-    const out = []; let used = 0;
-    for (const p of paras) { if (used >= n) break; const t = clip(p, n - used); out.push(t); used += t.length; }
-    return out;
-  };
-
-  let pop = null;
-  function close() {
-    if (!pop) return;
-    const { el, viewer, from } = pop; pop = null;
-    el.classList.remove('open'); el.classList.add('closing');
-    document.documentElement.classList.remove('popped');
-    removeEventListener('keydown', onKey, true);
-    setTimeout(() => { viewer?.destroy(); el.remove(); }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 320);
-    history.replaceState(null, '', '#/stories');
-    from?.focus({ preventScroll: true });
-  }
-  function onKey(ev) {
-    if (!pop) return;
-    if (ev.key === 'Escape') { ev.preventDefault(); close(); return; }
-    if (ev.key === 'Tab') { // keep the focus inside the open dialog
-      const f = [...pop.el.querySelectorAll('button, a[href], canvas[tabindex]')];
-      const i = f.indexOf(document.activeElement);
-      if (ev.shiftKey && i <= 0) { ev.preventDefault(); f[f.length - 1].focus(); } else if (!ev.shiftKey && i === f.length - 1) { ev.preventDefault(); f[0].focus(); }
-    }
-  }
-
-  function takeDown(itemEl, { quiet = false } = {}) {
-    const it = byKey.get(itemEl.dataset.key);
+  function select(el, { focus = false, quiet = false } = {}) {
+    const it = byKey.get(el.dataset.key);
     if (!it) return;
-    if (pop) close();
-    hideTip();
+    if (selectedEl) selectedEl.setAttribute('aria-pressed', 'false');
+    selectedEl = el; el.setAttribute('aria-pressed', 'true');
+    if (focus) el.focus({ preventScroll: true });
     if (!quiet) sound.book();
     showVision(it);
-    const isBook = it.shape === 'book' || it.shape === 'featured';
-    const read = it.external ? (it.action || 'Find the book') : isBook ? 'Read the book' : 'Open the entry';
-    const el = document.createElement('div');
-    el.className = 'takedown'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'tdTitle');
-    el.innerHTML = `
-      <div class="td-backdrop" data-close></div>
-      <div class="td-inner">
-        ${studio ? `<div class="td-stage">
-          <canvas class="td-canvas" tabindex="0" aria-label="${esc(it.title)} in 3D. Drag to turn it, pinch or scroll to zoom, two fingers or right-drag to move it."></canvas>
-          <p class="td-hint">${matchMedia('(pointer: coarse)').matches ? 'Drag to turn · pinch to zoom · two fingers to move' : 'Drag to turn · scroll to zoom · right-drag to move'}</p>
-          <button type="button" class="td-reset">Set it straight</button>
-        </div>` : ''}
-        <article class="td-card page">
-          <button type="button" class="td-close" data-close aria-label="Put it back">×</button>
-          <p class="kind">${esc(it.label)}</p>
-          <h2 class="td-title" id="tdTitle">${esc(it.title)}</h2>
-          ${it.subtitle ? `<p class="detail-sub">${esc(it.subtitle)}</p>` : ''}
-          ${it.details?.length ? `<p class="detail-facts">${it.details.map(esc).join('. ')}.</p>` : ''}
-          <div class="td-text">${it.blurb ? `<p>${esc(it.blurb)}</p>` : ''}</div>
-          <p class="td-actions">
-            <a class="read" href="${esc(it.href)}"${it.external ? ' target="_blank" rel="noopener"' : ''}>${esc(read)}</a>
-            ${(it.links || []).map((l) => `<a href="${esc(l.href)}">${esc(l.label)}</a>`).join('')}
-            ${it.source ? `<a href="${esc(it.source)}" target="_blank" rel="noopener">${esc(it.sourceLabel)}</a>` : ''}
-          </p>
-        </article>
+    document.getElementById('detail').innerHTML = `
+      <div class="detail-head">
+        <p class="kind">${esc(it.label)}</p>
+        <h2 class="detail-title split">${splitLetters(it.title)}</h2>
+        ${it.subtitle ? `<p class="detail-sub">${esc(it.subtitle)}</p>` : ''}
+      </div>
+      <div class="detail-body">
+        ${it.details?.length ? `<p class="detail-facts">${it.details.map(esc).join('. ')}.</p>` : ''}
+        ${it.blurb ? `<p class="detail-blurb">${esc(it.blurb.length > 360 ? `${it.blurb.slice(0, it.blurb.lastIndexOf(' ', 360))}…` : it.blurb)}</p>` : ''}
+        <p class="detail-actions">
+          <a class="read" href="${esc(it.href)}"${it.external ? ' target="_blank" rel="noopener"' : ''}>${esc(it.action)}</a>
+          ${(it.links || []).map((l) => `<a href="${esc(l.href)}">${esc(l.label)}</a>`).join('')}
+          ${it.source ? `<a href="${it.source}" target="_blank" rel="noopener">${it.sourceLabel}</a>` : ''}
+        </p>
       </div>`;
-    document.body.append(el);
-    document.documentElement.classList.add('popped');
-    let viewer = null;
-    if (studio) {
-      try { viewer = three.createViewer(el.querySelector('.td-canvas'), it, env); } catch { el.querySelector('.td-stage').remove(); }
-      el.querySelector('.td-reset')?.addEventListener('click', () => viewer?.reset());
-    }
-    pop = { el, viewer, from: itemEl };
-
-    // the model rises from where it stood on the shelf
-    const stage = el.querySelector('.td-stage');
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (stage && !still) {
-      const a = itemEl.getBoundingClientRect(); const b = stage.getBoundingClientRect();
-      const sc = Math.max(0.12, Math.min(a.width / b.width, a.height / b.height));
-      stage.style.transform = `translate(${a.left + a.width / 2 - (b.left + b.width / 2)}px, ${a.top + a.height / 2 - (b.top + b.height / 2)}px) scale(${sc})`;
-      stage.style.opacity = '0.4';
-    }
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      el.classList.add('open');
-      if (stage) { stage.style.transform = ''; stage.style.opacity = ''; }
-    }));
-    el.addEventListener('click', (ev) => { if (ev.target.closest('[data-close]')) close(); });
-    el.querySelector('.td-card a.read').addEventListener('click', () => { if (!it.external) { sound.book(); pop?.viewer?.destroy(); pop = null; document.documentElement.classList.remove('popped'); el.remove(); } });
-    addEventListener('keydown', onKey, true);
-    el.querySelector('.td-close').focus({ preventScroll: true });
     history.replaceState(null, '', `#/stories/${it.key}`);
-
-    // then fills its card with more of the text
-    preview(it).then((paras) => {
-      if (pop?.el !== el) return;
-      const words = firstWords(paras, phone ? 900 : 1400);
-      if (words.length) el.querySelector('.td-text').innerHTML = words.map((t) => `<p>${esc(t)}</p>`).join('');
-    });
   }
-  const stopPop = () => { if (!location.hash.startsWith('#/stories')) { if (pop) { pop.viewer?.destroy(); pop.el.remove(); pop = null; document.documentElement.classList.remove('popped'); removeEventListener('keydown', onKey, true); } removeEventListener('hashchange', stopPop); } };
-  addEventListener('hashchange', stopPop);
-
-  // Desktop: hovering shows a short card beside the thing.
+  // Desktop: hovering shows a card beside the item, and clicking opens it.
+  // Phones and tablets: tapping selects, and the strip at the top shows it.
   const hoverMode = matchMedia('(hover: hover) and (pointer: fine) and (min-width: 901px)');
   const tip = document.createElement('div');
   tip.className = 'shelf-tip'; tip.hidden = true; tip.setAttribute('role', 'tooltip'); tip.id = 'shelfTip';
   document.body.append(tip);
   let tipFor = null;
+  const clip = (t, n) => (t && t.length > n ? `${t.slice(0, t.lastIndexOf(' ', n))}…` : t || '');
   function showTip(el) {
     const it = byKey.get(el.dataset.key);
-    if (!it || !hoverMode.matches || pop) return;
+    if (!it || !hoverMode.matches) return;
     tipFor = el;
     showVision(it);
     tip.innerHTML = `
@@ -483,7 +363,7 @@ export async function shelfView(main, h, selectedKey) {
       ${it.subtitle ? `<em>${esc(it.subtitle)}</em>` : ''}
       ${it.details?.length ? `<span class="facts">${it.details.map(esc).join('. ')}.</span>` : ''}
       ${it.blurb ? `<p>${esc(clip(it.blurb, 260))}</p>` : ''}
-      <span class="hint">Click to take it down</span>`;
+      <span class="hint">${it.external ? `Click to ${esc(it.action.toLowerCase())}` : it.action === 'Read it here' ? 'Click to read it' : 'Click to open the entry'}</span>`;
     tip.hidden = false;
     el.setAttribute('aria-describedby', 'shelfTip');
     const r = el.getBoundingClientRect(); const tw = tip.offsetWidth; const th = tip.offsetHeight;
@@ -503,7 +383,14 @@ export async function shelfView(main, h, selectedKey) {
 
   library.addEventListener('click', (ev) => {
     const el = ev.target.closest('.item');
-    if (el) takeDown(el);
+    if (!el) return;
+    if (hoverMode.matches) {
+      const it = byKey.get(el.dataset.key); if (!it) return;
+      sound.book(); hideTip();
+      if (it.external) open(it.href, '_blank', 'noopener'); else location.hash = it.href;
+      return;
+    }
+    if (el !== selectedEl) select(el);
   });
   library.addEventListener('keydown', (ev) => {
     const all = [...library.querySelectorAll('.item')];
@@ -513,13 +400,12 @@ export async function shelfView(main, h, selectedKey) {
     if (step === undefined) return;
     ev.preventDefault();
     const target = all[Math.max(0, Math.min(all.length - 1, cur + step))];
-    target.focus();
+    if (hoverMode.matches) target.focus(); else select(target, { focus: true });
     target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   });
 
-  // a link to #/stories/<key> opens with that thing taken down
-  const chosen = selectedKey && library.querySelector(`.item[data-key="${CSS.escape(selectedKey)}"]`);
-  if (chosen) requestAnimationFrame(() => { chosen.scrollIntoView({ block: 'center' }); takeDown(chosen, { quiet: true }); });
+  const first = (selectedKey && library.querySelector(`.item[data-key="${CSS.escape(selectedKey)}"]`)) || library.querySelector('.item');
+  if (first && !hoverMode.matches) requestAnimationFrame(() => select(first, { quiet: true }));
   if (rare.length) showVision(rare[0]);
   library.dataset.ready = 'true';
 }
