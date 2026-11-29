@@ -15,7 +15,7 @@
         { "label": "The Meridian Institute", "href": "#/a/the-meridian-institute" },
         { "label": "Kori: Vampiric Parasite", "href": "#/a/kori-vampiric-parasite" }
       ],
-      "cover": { "base": "#2b2440", "veins": ["#7d5ab5", "#3f8f86", "#c9a253", "#8e2b1f"] },
+      "cover": { "image": "covers/variegated.webp", "base": "#2b2440", "veins": ["#7d5ab5", "#3f8f86", "#c9a253", "#8e2b1f"] },
       "visions": [
         { "src": "visions/variegated/ranlean.svg", "caption": "Ranlean, beneath the Mercury Flame" },
         { "src": "visions/variegated/meridian-institute.svg", "caption": "The Meridian Institute" },

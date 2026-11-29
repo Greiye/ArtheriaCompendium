@@ -72,7 +72,8 @@ export async function shelfView(main, h, selectedKey) {
     const v = b.cover.veins || ['#7d5ab5', '#3f8f86', '#c9a253', '#8e2b1f'];
     return `--base:${b.cover.base || '#2b2440'};--v1:${v[0]};--v2:${v[1]};--v3:${v[2]};--v4:${v[3] || v[0]}`;
   };
-  const coverHTML = (b) => `
+  const coverHTML = (b) => (b.cover.image ? `
+              <span class="fcover has-image" aria-hidden="true"><img src="${esc(b.cover.image)}" alt="" decoding="async"></span>` : `
               <span class="fcover" aria-hidden="true">
                 <span class="flabel">
                   <span class="f-kind">A rare book</span>
@@ -80,7 +81,7 @@ export async function shelfView(main, h, selectedKey) {
                   <svg class="f-orn" viewBox="0 0 60 10"><path d="M0 5h24M36 5h24" stroke="currentColor" stroke-width=".8"/><path d="M30 1 34 5 30 9 26 5Z" fill="currentColor"/></svg>
                   <span class="f-author">${esc(b.author)}</span>
                 </span>
-              </span>`;
+              </span>`);
 
   main.innerHTML = `
     <section class="book-detail page" id="detail" aria-live="polite"></section>
