@@ -40,6 +40,7 @@ export async function shelfView(main, h, selectedKey) {
     key: `featured~${b.id}`, shape: 'featured', title: b.title, subtitle: `by ${b.author}${b.credit ? `. ${b.credit}` : ''}`,
     label: 'A rare book of great renown', blurb: b.blurb, details: b.details || [],
     href: b.link, external: true, action: b.linkLabel || 'Find the book', links: b.related || [], cover: b.cover || {}, author: b.author,
+    visions: (b.visions || []).filter((v) => v && v.src),
   }));
 
   // the Tales of Olde, by year, on their own shelf beneath the rare books
@@ -66,18 +67,12 @@ export async function shelfView(main, h, selectedKey) {
     })))),
   ];
 
-  main.innerHTML = `
-    <section class="book-detail page" id="detail" aria-live="polite"></section>
-    <section class="library" aria-label="The library shelves">
-      <div class="ghost-wrap" aria-hidden="true"><div class="ghost" id="ghost"></div></div>
-      ${rare.length ? `
-      <div class="featured-row">
-        <div class="shelf featured" role="group" aria-label="${esc(featured.label)}">
-          ${rare.map((b) => {
-            const v = b.cover.veins || ['#7d5ab5', '#3f8f86', '#c9a253', '#8e2b1f'];
-            return `
-            <button type="button" class="item item-featured" data-key="${esc(b.key)}" aria-pressed="false" aria-label="${esc(b.title)}, by ${esc(b.author)}"
-              style="--base:${b.cover.base || '#2b2440'};--v1:${v[0]};--v2:${v[1]};--v3:${v[2]};--v4:${v[3] || v[0]}">
+  // a rare book's marbled boards, used on the shelf and in the vision behind it
+  const coverVars = (b) => {
+    const v = b.cover.veins || ['#7d5ab5', '#3f8f86', '#c9a253', '#8e2b1f'];
+    return `--base:${b.cover.base || '#2b2440'};--v1:${v[0]};--v2:${v[1]};--v3:${v[2]};--v4:${v[3] || v[0]}`;
+  };
+  const coverHTML = (b) => `
               <span class="fcover" aria-hidden="true">
                 <span class="flabel">
                   <span class="f-kind">A rare book</span>
@@ -85,10 +80,21 @@ export async function shelfView(main, h, selectedKey) {
                   <svg class="f-orn" viewBox="0 0 60 10"><path d="M0 5h24M36 5h24" stroke="currentColor" stroke-width=".8"/><path d="M30 1 34 5 30 9 26 5Z" fill="currentColor"/></svg>
                   <span class="f-author">${esc(b.author)}</span>
                 </span>
-              </span>
+              </span>`;
+
+  main.innerHTML = `
+    <section class="book-detail page" id="detail" aria-live="polite"></section>
+    <section class="library" aria-label="The library shelves">
+      ${rare.length ? `
+      <div class="featured-row">
+        <div class="vision" id="vision" aria-hidden="true"></div>
+        <div class="shelf featured" role="group" aria-label="${esc(featured.label)}">
+          ${rare.map((b) => `
+            <button type="button" class="item item-featured" data-key="${esc(b.key)}" aria-pressed="false" aria-label="${esc(b.title)}, by ${esc(b.author)}"
+              style="${coverVars(b)}">
+              ${coverHTML(b)}
               <span class="stand" aria-hidden="true"></span>
-            </button>`;
-          }).join('')}
+            </button>`).join('')}
         </div>
         <div class="plank featured-plank"><span class="plaque">${esc(featured.label)}</span></div>
       </div>` : ''}
@@ -273,9 +279,37 @@ export async function shelfView(main, h, selectedKey) {
   }, { rootMargin: '600px 0px' });
   more.observe(end);
   // stop adding rows once this page is left
-  const stop = () => { more.disconnect(); removeEventListener('hashchange', stopIfLeft); };
+  const stop = () => { more.disconnect(); clearTimeout(visionTimer); removeEventListener('hashchange', stopIfLeft); };
   const stopIfLeft = () => { if (!location.hash.startsWith('#/stories')) stop(); };
   addEventListener('hashchange', stopIfLeft);
+
+  // ---------- the vision behind the rare books ----------
+  // A featured book's cover rises out of the shelf's shadows over five seconds,
+  // then gives way, one by one, to scenes from inside the book, and round again.
+  const visionEl = document.getElementById('vision');
+  const COVER_MS = 5000; const SCENE_MS = 7000;
+  let visionKey = null; let visionTimer = 0;
+  function showVision(it) {
+    if (!visionEl || it.shape !== 'featured' || it.key === visionKey) return;
+    visionKey = it.key; clearTimeout(visionTimer);
+    const r = rng(hash(it.key));
+    const motes = Array.from({ length: 22 }, () => `<i style="--x:${(r() * 100).toFixed(1)}%;--y:${(r() * 100).toFixed(1)}%;--s:${(2 + r() * 4).toFixed(1)}px;--d:${(7 + r() * 9).toFixed(1)}s;--t:${(-r() * 16).toFixed(1)}s"></i>`).join('');
+    visionEl.innerHTML = `
+      <div class="v-layer v-cover-layer"><div class="v-book" style="${coverVars(it)}">${coverHTML(it)}</div></div>
+      ${it.visions.map((v) => `<figure class="v-layer v-scene"><img src="${esc(v.src)}" alt="" decoding="async" loading="lazy">${v.caption ? `<figcaption>${esc(v.caption)}</figcaption>` : ''}</figure>`).join('')}
+      <div class="v-motes">${motes}</div>`;
+    const layers = [...visionEl.querySelectorAll('.v-layer')];
+    let at = 0;
+    const turn = () => {
+      layers.forEach((l, i) => {
+        if (i === at) { l.classList.remove('off'); void l.offsetWidth; l.classList.add('on'); }
+        else if (l.classList.contains('on')) { l.classList.remove('on'); l.classList.add('off'); }
+      });
+      if (layers.length < 2) return;
+      visionTimer = setTimeout(() => { at = (at + 1) % layers.length; turn(); }, at === 0 ? COVER_MS : SCENE_MS);
+    };
+    requestAnimationFrame(turn);
+  }
 
   // ---------- choosing something ----------
   const byKey = new Map([...rare, ...olde, ...items].map((it) => [it.key, it]));
@@ -286,7 +320,7 @@ export async function shelfView(main, h, selectedKey) {
     selectedEl = el; el.setAttribute('aria-pressed', 'true');
     if (focus) el.focus({ preventScroll: true });
     if (!quiet) sound.book();
-    document.getElementById('ghost').innerHTML = `<span class="split">${splitLetters(it.title)}</span>`;
+    showVision(it);
     document.getElementById('detail').innerHTML = `
       <div class="detail-head">
         <p class="kind">${esc(it.label)}</p>
@@ -316,7 +350,7 @@ export async function shelfView(main, h, selectedKey) {
     const it = byKey.get(el.dataset.key);
     if (!it || !hoverMode.matches) return;
     tipFor = el;
-    document.getElementById('ghost').innerHTML = `<span class="split">${splitLetters(it.title)}</span>`;
+    showVision(it);
     tip.innerHTML = `
       <p class="kind">${esc(it.label)}</p>
       <strong>${esc(it.title)}</strong>
@@ -366,6 +400,6 @@ export async function shelfView(main, h, selectedKey) {
 
   const first = (selectedKey && library.querySelector(`.item[data-key="${CSS.escape(selectedKey)}"]`)) || library.querySelector('.item');
   if (first && !hoverMode.matches) requestAnimationFrame(() => select(first, { quiet: true }));
-  if (first && hoverMode.matches) document.getElementById('ghost').innerHTML = `<span class="split">${splitLetters(byKey.get(first.dataset.key)?.title || '')}</span>`;
+  if (rare.length) showVision(rare[0]);
   library.dataset.ready = 'true';
 }
