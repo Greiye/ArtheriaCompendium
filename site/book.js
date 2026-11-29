@@ -36,13 +36,6 @@ export async function bookView(main, h, id, startPage) {
     const im = new Image(); im.onload = im.onerror = done; im.src = s;
   })));
 
-  // Pictures must be loaded before the type is set, or each measures as zero height and
-  // its page overflows. Load them all first (cached afterwards), and never lazily.
-  const pictures = [...new Set([...b.html.matchAll(/<img[^>]+src="([^"]+)"/g)].map((m) => m[1]))];
-  await Promise.all(pictures.map((s) => new Promise((done) => {
-    const im = new Image(); im.onload = im.onerror = done; im.src = s;
-  })));
-
   // ---------- chapters ----------
   const src = document.createElement('div');
   src.innerHTML = b.html;
