@@ -1,0 +1,4 @@
+{
+  "_how": "Lore-repo .md files to put on the bookshelf. Add a path as written in the lore repo, e.g. \"Tales of Olde (Past Sessions)/2024/The-Caernes-March-Act-1.md\", or an object {\"path\": \"...\", \"title\": \"...\", \"kind\": \"story\" | \"session\"}. Title defaults to the file's first # heading; kind defaults to session. Remove a line to unfeature it.",
+  "books": []
+}

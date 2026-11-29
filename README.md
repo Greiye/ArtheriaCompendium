@@ -59,6 +59,21 @@ npm run dev        # build, then serve dist/ at http://localhost:4321
 | `LORE_REPO_URL` | `https://github.com/Greiye/Artheria-Lore-Repo-2027` | For "see this in ARTHERIA.md" links |
 | `SITE_BASE` | empty | Absolute base for `url` fields in the JSON |
 
+## Featuring a book on the shelf
+
+List lore-repo `.md` files in [`shelf.json`](shelf.json) to put them on the bookshelf:
+
+```json
+{
+  "books": [
+    "Tales of Olde (Past Sessions)/2024/The-Caernes-March-Act-1.md",
+    { "path": "Some Folder/My Story.md", "title": "My Story: A Subtitle", "kind": "story" }
+  ]
+}
+```
+
+Paths are as written in the lore repo. The title defaults to the file's first `#` heading (text after a `:` becomes the subtitle), and `kind` defaults to `session`. Remove a line to take a book off the shelf. Missing files are skipped with a warning. Files in the lore repo's `stories/` and `sessions/` folders are shelved automatically, as before. Rare books that aren't in the lore repo (like *Variegated*) live in `site/featured.json`.
+
 ## Publishing
 
 `.github/workflows/pages.yml` checks out both repos, builds, and deploys `dist/`
