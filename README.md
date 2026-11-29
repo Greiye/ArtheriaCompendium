@@ -73,7 +73,7 @@ List lore-repo `.md` files in [`shelf.json`](shelf.json) to put them on the book
 }
 ```
 
-Paths are as written in the lore repo. The title defaults to the file's first `#` heading (text after a `:` becomes the subtitle), and `kind` defaults to `session`. Remove a line to take a book off the shelf. Missing files are skipped with a warning. Files in the lore repo's `stories/` and `sessions/` folders are shelved automatically, as before. Rare books that aren't in the lore repo (like *Variegated*) live in `site/featured.json`.
+Paths are as written in the lore repo. The title defaults to the file's first `#` heading (text after a `:` becomes the subtitle), and `kind` defaults to `session`. Remove a line to take a book off the shelf. Missing files are skipped with a warning. Files in the lore repo's `stories/` and `sessions/` folders are shelved automatically, as before. Rare books (like *Variegated*) are notes in the lore repo's `Rare Books/` folder; its overview note explains the format.
 
 ## Publishing
 
@@ -106,7 +106,11 @@ When the lore book keeps those conventions, new lore shows up without code chang
 | `Locations/`, `Peoples/`, `Characters/`, `Groups and Clans/`, `Divinity, Gods/`, `Creatures/`, `Artifacts/`, `Materials/`, `The World/` | One note per entry, shown under "From the notes". A note joins the entry of the same name, or makes a new one. `Locations/<place>/Characters/` notes become characters |
 | `Stories and Lore/`, `Songs/` | Legends and songs |
 | `Tales of Olde (Past Sessions)/` | The Tales of Olde, by year: in the sidebar, on `#/tales`, and on their own shelf under the rare books |
+| `Rare Books/` | One note per rare book, shown face out on the top shelf: its properties, blurb, related links and visions |
 | `Dungeon Master Tomes-DM/`, `Story-Magicians-Tomes-DM/`, `* Author.md` | Only the sealed DM's tomes |
 
-When a note's file name differs from its entry's name in `ARTHERIA.md`, add the pair to `VAULT_SAME_AS` in `scripts/build.mjs`.
+The Compendium holds no lore of its own; everything it shows comes from the lore repo. Notes can steer it with Obsidian properties (YAML front matter):
+
+- `aliases`: when a note's file name differs from its entry's name in `ARTHERIA.md` (`Peoples/The Elven.md` has `aliases: [Elves]`). Aliases also work as `[[link]]` targets.
+- `type: overview`: the note introduces its folder's category instead of being an entry (as notes named `… Main` do).
 
