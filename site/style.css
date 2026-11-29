@@ -373,6 +373,12 @@ select {
 .cover-title { font-family: var(--display); font-size: calc(var(--W) * .12); line-height: 1.05; text-shadow: 0 1px 0 rgba(0, 0, 0, .5); }
 .cover-sub { font-style: italic; font-size: .8rem; line-height: 1.2; opacity: .9; }
 .cover-mark { width: 1.6rem; height: 1.6rem; margin-top: .4rem; }
+.cover-mark.symbol { width: auto; height: 3.2rem; max-width: 70%; object-fit: contain; filter: drop-shadow(0 1px 0 rgba(0, 0, 0, .5)); }
+/* the spine carries the symbol above its title */
+.spine { flex-direction: column; gap: .45rem; }
+.spine-mark ~ .spine-title { max-height: 64%; }
+.spine-mark { flex: none; width: clamp(.8rem, calc(var(--D) * .5), 1.3rem); height: auto; aspect-ratio: 1; color: var(--gilt); }
+.spine-mark.symbol { width: clamp(1rem, calc(var(--D) * .72), 2rem); aspect-ratio: auto; object-fit: contain; filter: drop-shadow(0 1px 0 rgba(0, 0, 0, .55)); }
 
 /* statues, relics, papers, maps and jars */
 .item:not(.item-book) { width: var(--w); display: flex; align-items: flex-end; justify-content: center; transition: transform .35s cubic-bezier(.2, .7, .2, 1); transform-origin: 50% 100%; }
@@ -1138,6 +1144,8 @@ body.exploring[data-light="magelight"] .motes { display: block; }
 .cover-art p { margin: 0; font-family: var(--display); font-style: italic; font-size: 1.35em; }
 .cover-kind { font-style: italic; font-size: .9em; opacity: .85; }
 .cover-art .emblem { width: 3.4em; height: 3.4em; margin-top: .6em; }
+.cover-art .emblem.symbol { width: auto; height: 7em; max-width: 60%; object-fit: contain; filter: drop-shadow(0 2px 0 rgba(0, 0, 0, .5)); }
+.cover-art.back .emblem.symbol { height: 8em; opacity: .85; }
 .cover-foot { font-family: var(--display); font-size: .95em; letter-spacing: .08em; opacity: .75; margin-top: 1.2em; }
 .cover-art.back .emblem { width: 4.5em; height: 4.5em; opacity: .8; }
 .sheet.endpaper {
@@ -1151,6 +1159,13 @@ body.exploring[data-light="magelight"] .motes { display: block; }
     #2b2440;
 }
 .sheet.left.endpaper { box-shadow: inset -26px 0 30px -18px rgba(0, 0, 0, .6); }
+/* a frontispiece: the plate facing the title page, on the same paper as the text */
+.sheet.frontispiece { justify-content: center; align-items: center; padding: var(--pad); }
+.frontis { margin: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+.frontis img {
+  max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 2px; mix-blend-mode: multiply;
+  box-shadow: 0 1px 0 rgba(90, 55, 20, .25), 0 6px 18px -8px rgba(60, 35, 10, .6);
+}
 .sheet.right.endpaper { box-shadow: inset 26px 0 30px -18px rgba(0, 0, 0, .6); }
 .flourish { height: 100%; display: flex; align-items: center; justify-content: center; color: var(--rubric); opacity: .6; }
 .flourish .orn { width: 6em; }

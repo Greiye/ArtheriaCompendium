@@ -21,11 +21,20 @@ function openTags(tokens) {
 }
 
 // Pages that are part of the binding rather than the text
-const BINDING = new Set(['void', 'cover', 'endpaper', 'back-cover']);
+const BINDING = new Set(['void', 'cover', 'endpaper', 'frontispiece', 'back-cover']);
 
 export async function bookView(main, h, id, startPage) {
   const { get, sound, esc, KIND, readingTime } = h;
   const b = await get(`stories/${id}.json`);
+  // the book's own symbol (its note's `symbol` property in the lore repo), else Artheria's diamond
+  const symbol = b.symbol ? `<img class="emblem symbol" src="${esc(b.symbol)}" alt="">` : EMBLEM;
+
+  // Pictures must be loaded before the type is set, or each measures as zero height and
+  // its page overflows. Load them all first (cached afterwards), and never lazily.
+  const pictures = [...new Set([...b.html.matchAll(/<img[^>]+src="([^"]+)"/g)].map((m) => m[1]).concat(b.symbol || [], b.frontispiece || []))];
+  await Promise.all(pictures.map((s) => new Promise((done) => {
+    const im = new Image(); im.onload = im.onerror = done; im.src = s;
+  })));
 
   // Pictures must be loaded before the type is set, or each measures as zero height and
   // its page overflows. Load them all first (cached afterwards), and never lazily.
@@ -108,10 +117,13 @@ export async function bookView(main, h, id, startPage) {
         <span class="cover-kind">${esc(KIND[b.kind] || 'A novel')}</span>
         <h1>${esc(b.title)}</h1>
         ${b.subtitle ? `<p>${esc(b.subtitle)}</p>` : ''}
-        ${EMBLEM}
+        ${symbol}
         <span class="cover-foot">Artheria</span>
       </div>`);
-    binding('endpaper');
+    // the page facing the title: the book's frontispiece (its note's `frontispiece`
+    // property in the lore repo), else a marbled endpaper
+    if (b.frontispiece) binding('frontispiece', `<figure class="frontis"><img src="${esc(b.frontispiece)}" alt=""></figure>`);
+    else binding('endpaper');
     pages.push({ cls: 'title-page', chapter: '', html: `
       <div class="tp">
         <p class="tp-kind">${esc(KIND[b.kind] || 'A novel')}</p>
@@ -170,7 +182,7 @@ export async function bookView(main, h, id, startPage) {
     // the back of the book: endpaper on the right, then the closed back cover
     if (two && pages.length % 2 === 0) pages.push({ html: '', chapter: chapterTitle, cls: 'blank' });
     binding('endpaper');
-    binding('back-cover', `<div class="cover-art back">${EMBLEM}<span class="cover-foot">Artheria</span></div>`);
+    binding('back-cover', `<div class="cover-art back">${symbol}<span class="cover-foot">Artheria</span></div>`);
     if (two) binding('void');
 
     const first = pages.findIndex((p) => !BINDING.has(p.cls));
