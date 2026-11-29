@@ -131,7 +131,9 @@ function makeMarked() {
 }
 const marked = makeMarked();
 const stripFootRefs = (s) => s.replace(/\[\^[^\]]+\]/g, '');
-const render = (s) => marked.parse(stripFootRefs(s));
+// A picture alone on its line comes out of marked as <p><figure>…</figure></p>, which is not
+// valid HTML: browsers split it and leave empty paragraphs around the figure.
+const render = (s) => marked.parse(stripFootRefs(s)).replace(/<p>\s*(<figure>[\s\S]*?<\/figure>)\s*<\/p>/g, '$1');
 const renderInline = (s) => marked.parseInline(stripFootRefs(s));
 
 // ---------- sources (narrators) ----------
@@ -396,16 +398,39 @@ const names = parseTable(namesHead.line, namesHead.end).map(({ cells }) => ({
 // Creatures/, Materials/...). Each note joins the entry of the same name, or becomes a
 // new entry when ARTHERIA.md doesn't have one yet. The DM's folders are never read here.
 
+// A note's properties: Obsidian's YAML front matter between --- lines at the very top.
+// Only what Obsidian's property editor writes is read: text, true/false, and lists.
+function frontMatter(md) {
+  const m = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(md);
+  if (!m) return { props: {}, body: md };
+  const val = (v) => {
+    v = v.trim();
+    if (/^\[.*\]$/.test(v)) return v.slice(1, -1).split(',').map(val).filter((x) => x !== '');
+    if (/^(["']).*\1$/.test(v)) return v.slice(1, -1);
+    return v === 'true' ? true : v === 'false' ? false : v;
+  };
+  const props = {}; let key = null;
+  for (const line of m[1].split(/\r?\n/)) {
+    const item = /^\s*-\s+(.*)$/.exec(line);
+    if (item && key) { if (!Array.isArray(props[key])) props[key] = []; props[key].push(val(item[1])); continue; }
+    const kv = /^([\w-]+):\s*(.*)$/.exec(line);
+    if (kv) { key = kv[1]; props[key] = kv[2].trim() === '' ? [] : val(kv[2]); }
+  }
+  return { props, body: md.slice(m[0].length) };
+}
+const propsCache = new Map();
+const propsOf = (rel) => {
+  if (!propsCache.has(rel)) propsCache.set(rel, frontMatter(fs.readFileSync(path.join(LORE, rel), 'utf8')).props);
+  return propsCache.get(rel);
+};
+const listOf = (v) => (v == null || v === '' ? [] : [].concat(v).map(String));
+
 const VAULT = [
   ['Locations', 'places'], ['Peoples', 'peoples'], ['Characters', 'characters'], ['Groups and Clans', 'groups'],
   ['Divinity, Gods', 'gods'], ['Creatures', 'creatures'], ['Artifacts', 'artifacts'], ['Materials', 'materials'],
   ['The World', 'concepts'], ['Stories and Lore', 'legends'], ['Songs', 'legends'],
 ];
 // Notes whose file name differs from the entry they describe in ARTHERIA.md.
-const VAULT_SAME_AS = {
-  'The Elven': 'Elves', 'Chalice of Godblood': 'The Chalice of the Gods', 'Thonitus Seeds': 'The Seed of Thithonus',
-  'The Rot Wizard': 'Dr. Podrigo, the Rot Wizard', 'Dr. Aldos Podrigo': 'Dr. Podrigo, the Rot Wizard', 'Derby': 'Dr. Derby', 'King Breitling': 'King Bjorn Breitling',
-};
 // Entries ARTHERIA.md files under artifacts that the vault keeps under Materials.
 const MOVE_TO = { materials: ['artifacts'] };
 
@@ -413,7 +438,8 @@ const noteTitle = (file) => file.replace(/\.md$/, '')
   .replace(/^[^\p{L}\p{N}]+/u, '') // leading emoji
   .replace(/^\d+\.\s*/, '').replace(/[_]/g, ' ').trim();
 // A folder's overview note opens its category page instead of becoming an entry.
-const mainNote = (t) => /(^|\W)main(\W|$)/i.test(t) || ['The Gods', 'Monsters-and-Creature-Types'].includes(t);
+// (or a note whose `type` property is `overview`)
+const mainNote = (t) => /(^|\W)main(\W|$)/i.test(t);
 
 const imageFiles = new Map();
 (function walkImages(rel) {
@@ -433,8 +459,13 @@ const keysOf = (name) => {
 // Same name (ignoring "the", a subtitle after a dash, and a plural s); for characters, a
 // first name or nickname is enough ("Biliran" is "Biliran, the Scorched Earth Soldier").
 const sing = (k) => k.replace(/s$/, '');
-function findEntity(cats, title) {
-  const target = VAULT_SAME_AS[title] || title;
+// A note's `aliases` property names the entry it belongs to when its title differs
+// ("The Elven" is "Elves"); they are tried before the title itself.
+function findEntity(cats, title, aliases = []) {
+  for (const a of aliases) { const e = findOne(cats, a); if (e) return e; }
+  return findOne(cats, title);
+}
+function findOne(cats, target) {
   const keys = keysOf(target).map(sing);
   const pool = entities.filter((e) => cats.includes(e.category));
   return pool.find((e) => keysOf(e.name).map(sing).some((k) => keys.includes(k)) || keys.includes(sing(e.id)))
@@ -446,7 +477,8 @@ const vaultNotes = []; // { rel, title, entity }
 const categoryIntro = {}; // category -> rel
 const vaultUrl = (rel) => `${REPO_URL}/blob/main/${rel.split('/').map(encodeURIComponent).join('/')}`;
 function attach(category, title, rel, extra = {}) {
-  let e = findEntity([category, ...(MOVE_TO[category] || [])], title);
+  const own = noteTitle(path.basename(rel)) === title; // the note is this entry's own
+  let e = findEntity([category, ...(MOVE_TO[category] || [])], title, own ? listOf(propsOf(rel).aliases) : []);
   if (e && e.category !== category) { idsTaken.get(e.category).delete(e.id); e.category = category; idsTaken.get(category).add(e.id); }
   if (!e) e = addEntity(category, title.replace(/\s+[–—]\s+.*$/, '').replace(/ Notes$/, ''), { kind: null, from_vault: true, file: rel, ...extra });
   e.notes = e.notes || [];
@@ -474,7 +506,7 @@ for (const [dir, category] of VAULT) {
         } else attach('places', place, r, { kind: 'settlement' });
         continue;
       }
-      if (mainNote(title)) {
+      if (mainNote(title) || propsOf(r).type === 'overview') {
         if (parts.length) attach(category, parts[parts.length - 1], r, { group: dir === 'Songs' ? 'Songs' : undefined });
         else categoryIntro[category] = r;
         continue;
@@ -491,7 +523,7 @@ for (const [dir, category] of VAULT) {
 const noteTarget = new Map(); // note name (any case) -> href
 const hrefOf = (e) => `#/e/${e.category}/${e.id}`;
 function obsidian(md) {
-  return md.replace(/\r\n/g, '\n')
+  return frontMatter(md).body.replace(/\r\n/g, '\n')
     .replace(/!\[\[([^\]|#]+)(?:[|#][^\]]*)?\]\]/g, (m, f) => {
       const rel = imageFiles.get(f.trim());
       return rel ? `![](<${rel}>)` : '';
@@ -503,9 +535,43 @@ function obsidian(md) {
         const a = heading && articleBySlug.get(slug(heading));
         return `[${text}](${a ? `#/a/${a.id}` : '#/book'})`;
       }
-      const href = noteTarget.get(t.toLowerCase()) || noteTarget.get(noteTitle(t).toLowerCase());
-      return href ? `[${text}](${href})` : text;
+      const href = resolveLink(t);
+      return href ? `[${text.replace(/\\$/, '')}](${href})` : text.replace(/\\$/, '');
+    })
+    .replace(/^(\s*\|?\s*)([^|\n]{1,60}?)(\s*\|.*)$/gm, (row, lead, cell, rest) => {
+      // A table that lists entities by plain name (the category overview notes do):
+      // link the first cell when it names exactly one entry.
+      if (/^[-:\s]+$/.test(cell) || /\[|\]|^name$/i.test(cell) || /^[#>*+-]\s|^#/.test(cell)) return row;
+      const href = resolveLink(cell, true);
+      return href ? `${lead}[${cell}](${href})${rest}` : row;
     });
+}
+
+// The note a [[link]] points at, tolerating how vault links are written in practice:
+// a folder path, a "\" escaping the | inside a table, *italics*, a " 1" duplicate suffix,
+// a category's overview note, or a first name / alias instead of the note's full name.
+// `strict` (plain table text) only accepts an exact name or alias, never a first name.
+const linkAlias = new Map(); // lower-cased name -> href, filled once entities and notes are known
+function resolveLink(raw, strict = false) {
+  const t = raw.trim().replace(/\\$/, '').replace(/^[*_]+|[*_]+$/g, '').trim();
+  if (!t) return null;
+  const base = t.split('/').pop();
+  const tries = [t, base, noteTitle(base), base.replace(/\s+\d+$/, '')];
+  for (const k of tries) {
+    const hit = noteTarget.get(k.toLowerCase()) || linkAlias.get(k.toLowerCase()) || linkAlias.get(norm(k));
+    if (hit) return hit;
+  }
+  if (strict) {
+    const head = base.split(/,|\s+[–—-]\s+|\(/)[0].trim();
+    if (head.length < 4) return null;
+    const first = norm(head.replace(TITLES, '')).split(' ')[0];
+    return noteTarget.get(head.toLowerCase()) || linkAlias.get(norm(head)) || linkAlias.get(`~${first}`) || null;
+  }
+  for (const k of tries) {
+    const hit = linkAlias.get(`~${norm(k)}`);
+    if (hit) return hit;
+  }
+  return null;
 }
 
 const TALES_DIR = 'Tales of Olde (Past Sessions)';
@@ -526,8 +592,37 @@ for (const v of vaultNotes) {
   const base = path.basename(v.rel).replace(/\.md$/, '');
   noteTarget.set(base.toLowerCase(), hrefOf(v.entity));
   noteTarget.set(noteTitle(base).toLowerCase(), hrefOf(v.entity));
+  if (noteTitle(base) === v.title) for (const a of listOf(propsOf(v.rel).aliases)) if (!noteTarget.has(a.toLowerCase())) noteTarget.set(a.toLowerCase(), hrefOf(v.entity));
 }
 for (const rel of taleFiles) noteTarget.set(path.basename(rel).replace(/\.md$/, '').toLowerCase(), `#/read/${taleId(rel)}`);
+
+// Names a link may use instead of a note's own: overview notes open their category,
+// entries answer to their name without "the" or a title, and to the variant spellings
+// in the names table. A first name alone ("~" keys) counts only for [[links]], and
+// only when no other entry shares it.
+for (const [c, rel] of Object.entries(categoryIntro)) {
+  const base = path.basename(rel).replace(/\.md$/, '');
+  for (const k of [base, noteTitle(base)]) noteTarget.set(k.toLowerCase(), `#/c/${c}`);
+}
+const TITLES = /^(king|queen|prince|princess|lord|lady|sir|dr\.?|doctor|st\.?|saint|captain|the)\s+/i;
+const setAlias = (k, href) => { if (k && !linkAlias.has(k)) linkAlias.set(k, href); };
+for (const e of entities) {
+  const href = hrefOf(e);
+  const unquoted = e.name.replace(/\s*[“"][^”"]+[”"]\s*/g, ' ');
+  for (const k of [...keysOf(e.name), ...keysOf(unquoted)]) { setAlias(k, href); setAlias(norm(k.replace(TITLES, '')), href); }
+  const pair = /^(\S+) and (\S+) (\S+)$/.exec(e.name); // "Sol and Lu Darak"
+  if (pair) { setAlias(norm(`${pair[1]} ${pair[3]}`), href); setAlias(norm(`${pair[2]} ${pair[3]}`), href); }
+}
+for (const n of names) {
+  const href = linkAlias.get(norm(n.canonical));
+  if (href) for (const v of [].concat(n.variants || [])) for (const one of String(v).split(/[,;/]/)) setAlias(norm(one), href);
+}
+const firstNames = new Map();
+for (const e of entities.filter((x) => x.category === 'characters')) {
+  const first = norm(e.name.replace(TITLES, '')).split(/[ ,]/)[0];
+  if (first.length >= 4) firstNames.set(first, firstNames.has(first) ? null : hrefOf(e));
+}
+for (const [k, href] of firstNames) if (href) linkAlias.set(`~${k}`, href);
 
 const readNote = (rel) => obsidian(fs.readFileSync(path.join(LORE, rel), 'utf8')).replace(/^\s*#\s+[^\n]*\n/, '');
 const noteSummary = (md) => {
@@ -868,6 +963,48 @@ write('index.json', {
 
 // site + images
 fs.cpSync(path.join(ROOT, 'site'), OUT, { recursive: true });
+
+// Rare books for the top shelf: one note per book in the lore repo's Rare Books/ folder.
+// Properties hold the facts (title, author, credit, details, link, link_label, shelf, and
+// the cover: cover, cover_color, cover_veins); the text before the first ## heading is the
+// blurb; "## Related" lists [[links]]; "## Visions" lists ![[pictures]], each followed by
+// its caption, which the shelf shows rising out of the dark.
+{
+  const dir = 'Rare Books';
+  const files = fs.existsSync(path.join(LORE, dir))
+    ? fs.readdirSync(path.join(LORE, dir)).filter((f) => f.endsWith('.md') && !mainNote(noteTitle(f))).sort() : [];
+  const picture = (ref) => {
+    const rel = imageFiles.get(String(ref || '').replace(/^!?\[\[|\]\]$/g, '').split('|')[0].trim());
+    if (rel) existingImages.add(rel);
+    return rel ? encodeURI(rel) : null;
+  };
+  let label = null;
+  const books = files.map((f) => {
+    const rel = `${dir}/${f}`;
+    const { props } = frontMatter(fs.readFileSync(path.join(LORE, rel), 'utf8'));
+    const md = obsidian(fs.readFileSync(path.join(LORE, rel), 'utf8'));
+    const sections = { '': [] }; let at = '';
+    for (const line of md.split('\n')) {
+      const h = /^##\s+(.+?)\s*$/.exec(line);
+      if (h) { at = h[1].toLowerCase(); sections[at] = []; } else sections[at].push(line);
+    }
+    const intro = sections[''].join('\n').replace(/^\s*#\s+[^\n]*\n/, '');
+    const items = (name) => (sections[name] || []).map((l) => l.replace(/^\s*[-*]\s+/, '').trim()).filter(Boolean);
+    label = label || props.shelf || null;
+    const title = props.title || noteTitle(f);
+    return {
+      id: slug(title), title, author: props.author || '', credit: props.credit || '',
+      details: listOf(props.details), blurb: plain(intro),
+      link: props.link || null, linkLabel: props.link_label || null,
+      related: items('related').map((l) => /^\[([^\]]+)\]\(([^)]+)\)$/.exec(l)).filter(Boolean).map((m) => ({ label: m[1], href: m[2] })),
+      cover: { image: picture(props.cover), base: props.cover_color || null, veins: listOf(props.cover_veins) },
+      visions: items('visions').map((l) => /^!\[[^\]]*\]\(<?([^)>]+)>?\)\s*(.*)$/.exec(l)).filter(Boolean)
+        .map((m) => { existingImages.add(m[1]); return { src: encodeURI(m[1]), caption: m[2].trim() }; }),
+    };
+  });
+  if (books.length) fs.writeFileSync(path.join(OUT, 'featured.json'), JSON.stringify({ label: label || 'Rare books', books }, null, 2));
+  console.log(`rare books ${books.length}`);
+}
 
 // Stamp this build's version onto every script, style and data file the site loads,
 // so a new deploy is never mixed with copies a browser kept from the last one.

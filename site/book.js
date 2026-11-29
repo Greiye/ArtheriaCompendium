@@ -27,9 +27,17 @@ export async function bookView(main, h, id, startPage) {
   const { get, sound, esc, KIND, readingTime } = h;
   const b = await get(`stories/${id}.json`);
 
+  // Pictures must be loaded before the type is set, or each measures as zero height and
+  // its page overflows. Load them all first (cached afterwards), and never lazily.
+  const pictures = [...new Set([...b.html.matchAll(/<img[^>]+src="([^"]+)"/g)].map((m) => m[1]))];
+  await Promise.all(pictures.map((s) => new Promise((done) => {
+    const im = new Image(); im.onload = im.onerror = done; im.src = s;
+  })));
+
   // ---------- chapters ----------
   const src = document.createElement('div');
   src.innerHTML = b.html;
+  src.querySelectorAll('img').forEach((im) => { im.loading = 'eager'; });
   const front = []; const chapters = []; let cur = null; let n = 0;
   for (const node of [...src.children]) {
     if (/^H[12]$/.test(node.tagName)) { cur = { title: node.textContent.trim(), blocks: [] }; chapters.push(cur); continue; }
@@ -84,7 +92,13 @@ export async function bookView(main, h, id, startPage) {
     const body = measure.querySelector('.sheet-body');
     const fits = () => body.scrollHeight <= body.clientHeight + 1;
     let chapterTitle = '';
-    const flush = (cls = '') => { pages.push({ html: body.innerHTML, chapter: chapterTitle, cls }); body.innerHTML = ''; };
+    // A picture that does not fit in the space left waits for the top of the next page,
+    // and the text after it fills the gap instead (as a printed book sets its plates).
+    let waiting = null;
+    const flush = (cls = '') => {
+      pages.push({ html: body.innerHTML, chapter: chapterTitle, cls }); body.innerHTML = '';
+      if (waiting) { const w = waiting; waiting = null; place(w); }
+    };
     const binding = (cls, html = '') => pages.push({ cls, html, chapter: '' });
 
     // the front of the book: cover, endpaper, title, contents
@@ -114,6 +128,7 @@ export async function bookView(main, h, id, startPage) {
       body.append(node);
       if (fits()) return;
       node.remove();
+      if (node.tagName === 'FIGURE' && body.childElementCount && !waiting) { waiting = node; return; }
       if (node.tagName === 'P' || node.tagName === 'BLOCKQUOTE') {
         const tokens = tokenize(node.innerHTML);
         const part = node.cloneNode(false);
@@ -141,13 +156,14 @@ export async function bookView(main, h, id, startPage) {
       if (two && pages.length % 2 === 1) pages.push({ html: `<div class="flourish">${ORNAMENT}</div>`, chapter: chapterTitle, cls: 'blank' });
       chapterTitle = ch.title;
       ch.start = pages.length;
-      body.innerHTML = `<header class="chapter-open"><p class="chapter-kicker">${chapters.length > 1 ? `Chapter ${i + 1}` : 'Here the tale begins'}</p><h2>${esc(ch.title)}</h2>${ORNAMENT}</header>`;
+      body.innerHTML = `<header class="chapter-open"><p class="chapter-kicker">${chapters.length < 2 ? 'Here the tale begins' : /^(chapter|prologue|epilogue|interlude|part|book|act)\b/i.test(ch.title) ? '' : `Chapter ${i + 1}`}</p><h2>${esc(ch.title)}</h2>${ORNAMENT}</header>`;
       let first = true;
       for (const blk of ch.blocks) {
         const node = blk.cloneNode(true);
         if (first && node.tagName === 'P') { node.classList.add('opening'); first = false; }
         place(node);
       }
+      if (body.childElementCount || waiting) flush();
       if (body.childElementCount) flush();
     });
 
