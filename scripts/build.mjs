@@ -404,7 +404,7 @@ const VAULT = [
 // Notes whose file name differs from the entry they describe in ARTHERIA.md.
 const VAULT_SAME_AS = {
   'The Elven': 'Elves', 'Chalice of Godblood': 'The Chalice of the Gods', 'Thonitus Seeds': 'The Seed of Thithonus',
-  'The Rot Wizard': 'Dr. Podrigo, the Rot Wizard', 'Dr. Aldos Podrigo': 'Dr. Podrigo, the Rot Wizard', 'Derby': 'Dr. Derby',
+  'The Rot Wizard': 'Dr. Podrigo, the Rot Wizard', 'Dr. Aldos Podrigo': 'Dr. Podrigo, the Rot Wizard', 'Derby': 'Dr. Derby', 'King Breitling': 'King Bjorn Breitling',
 };
 // Entries ARTHERIA.md files under artifacts that the vault keeps under Materials.
 const MOVE_TO = { materials: ['artifacts'] };
