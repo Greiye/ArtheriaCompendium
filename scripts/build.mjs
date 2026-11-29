@@ -503,9 +503,43 @@ function obsidian(md) {
         const a = heading && articleBySlug.get(slug(heading));
         return `[${text}](${a ? `#/a/${a.id}` : '#/book'})`;
       }
-      const href = noteTarget.get(t.toLowerCase()) || noteTarget.get(noteTitle(t).toLowerCase());
-      return href ? `[${text}](${href})` : text;
+      const href = resolveLink(t);
+      return href ? `[${text.replace(/\\$/, '')}](${href})` : text.replace(/\\$/, '');
+    })
+    .replace(/^(\s*\|?\s*)([^|\n]{1,60}?)(\s*\|.*)$/gm, (row, lead, cell, rest) => {
+      // A table that lists entities by plain name (the category overview notes do):
+      // link the first cell when it names exactly one entry.
+      if (/^[-:\s]+$/.test(cell) || /\[|\]|^name$/i.test(cell) || /^[#>*+-]\s|^#/.test(cell)) return row;
+      const href = resolveLink(cell, true);
+      return href ? `${lead}[${cell}](${href})${rest}` : row;
     });
+}
+
+// The note a [[link]] points at, tolerating how vault links are written in practice:
+// a folder path, a "\" escaping the | inside a table, *italics*, a " 1" duplicate suffix,
+// a category's overview note, or a first name / alias instead of the note's full name.
+// `strict` (plain table text) only accepts an exact name or alias, never a first name.
+const linkAlias = new Map(); // lower-cased name -> href, filled once entities and notes are known
+function resolveLink(raw, strict = false) {
+  const t = raw.trim().replace(/\\$/, '').replace(/^[*_]+|[*_]+$/g, '').trim();
+  if (!t) return null;
+  const base = t.split('/').pop();
+  const tries = [t, base, noteTitle(base), base.replace(/\s+\d+$/, '')];
+  for (const k of tries) {
+    const hit = noteTarget.get(k.toLowerCase()) || linkAlias.get(k.toLowerCase()) || linkAlias.get(norm(k));
+    if (hit) return hit;
+  }
+  if (strict) {
+    const head = base.split(/,|\s+[–—-]\s+|\(/)[0].trim();
+    if (head.length < 4) return null;
+    const first = norm(head.replace(TITLES, '')).split(' ')[0];
+    return noteTarget.get(head.toLowerCase()) || linkAlias.get(norm(head)) || linkAlias.get(`~${first}`) || null;
+  }
+  for (const k of tries) {
+    const hit = linkAlias.get(`~${norm(k)}`);
+    if (hit) return hit;
+  }
+  return null;
 }
 
 const TALES_DIR = 'Tales of Olde (Past Sessions)';
@@ -528,6 +562,34 @@ for (const v of vaultNotes) {
   noteTarget.set(noteTitle(base).toLowerCase(), hrefOf(v.entity));
 }
 for (const rel of taleFiles) noteTarget.set(path.basename(rel).replace(/\.md$/, '').toLowerCase(), `#/read/${taleId(rel)}`);
+
+// Names a link may use instead of a note's own: overview notes open their category,
+// entries answer to their name without "the" or a title, and to the variant spellings
+// in the names table. A first name alone ("~" keys) counts only for [[links]], and
+// only when no other entry shares it.
+for (const [c, rel] of Object.entries(categoryIntro)) {
+  const base = path.basename(rel).replace(/\.md$/, '');
+  for (const k of [base, noteTitle(base)]) noteTarget.set(k.toLowerCase(), `#/c/${c}`);
+}
+const TITLES = /^(king|queen|prince|princess|lord|lady|sir|dr\.?|doctor|st\.?|saint|captain|the)\s+/i;
+const setAlias = (k, href) => { if (k && !linkAlias.has(k)) linkAlias.set(k, href); };
+for (const e of entities) {
+  const href = hrefOf(e);
+  const unquoted = e.name.replace(/\s*[“"][^”"]+[”"]\s*/g, ' ');
+  for (const k of [...keysOf(e.name), ...keysOf(unquoted)]) { setAlias(k, href); setAlias(norm(k.replace(TITLES, '')), href); }
+  const pair = /^(\S+) and (\S+) (\S+)$/.exec(e.name); // "Sol and Lu Darak"
+  if (pair) { setAlias(norm(`${pair[1]} ${pair[3]}`), href); setAlias(norm(`${pair[2]} ${pair[3]}`), href); }
+}
+for (const n of names) {
+  const href = linkAlias.get(norm(n.canonical));
+  if (href) for (const v of [].concat(n.variants || [])) for (const one of String(v).split(/[,;/]/)) setAlias(norm(one), href);
+}
+const firstNames = new Map();
+for (const e of entities.filter((x) => x.category === 'characters')) {
+  const first = norm(e.name.replace(TITLES, '')).split(/[ ,]/)[0];
+  if (first.length >= 4) firstNames.set(first, firstNames.has(first) ? null : hrefOf(e));
+}
+for (const [k, href] of firstNames) if (href) linkAlias.set(`~${k}`, href);
 
 const readNote = (rel) => obsidian(fs.readFileSync(path.join(LORE, rel), 'utf8')).replace(/^\s*#\s+[^\n]*\n/, '');
 const noteSummary = (md) => {
