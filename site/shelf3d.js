@@ -447,9 +447,18 @@ export function createViewer(canvasEl, it, env) {
   holder.position.sub(center);
   const radius = bb.getSize(new THREE.Vector3()).length() / 2;
 
-  const cam = new THREE.PerspectiveCamera(32, 1, 1, radius * 40);
-  const dist = radius / Math.sin(THREE.MathUtils.degToRad(32 / 2)) * 1.05;
-  cam.position.set(0, radius * 0.18, dist);
+  // The camera never comes close enough to cut the model off: `fit` is the distance at
+  // which its whole bounding sphere shows across the narrower of the two directions.
+  const FOV = 32;
+  const cam = new THREE.PerspectiveCamera(FOV, 1, 1, radius * 40);
+  let fit = 0;
+  const fitFor = (aspect) => {
+    const v = THREE.MathUtils.degToRad(FOV) / 2;
+    const h = Math.atan(Math.tan(v) * aspect);
+    return (radius / Math.sin(Math.min(v, h))) * 1.08;
+  };
+  fit = fitFor(1);
+  cam.position.set(0, radius * 0.18, fit).setLength(fit);
 
   if (model.userData.flame || model.userData.glow) {
     const glow = new THREE.PointLight(model.userData.flame ? '#ffb347' : '#8fc4ff', 1.6, radius * 6, 1.2);
@@ -461,14 +470,26 @@ export function createViewer(canvasEl, it, env) {
   const controls = new OrbitControls(cam, canvasEl);
   controls.enableDamping = true; controls.dampingFactor = 0.08;
   controls.rotateSpeed = 0.9; controls.zoomSpeed = 0.9; controls.panSpeed = 0.9;
-  controls.minDistance = radius * 0.9; controls.maxDistance = dist * 3;
+  controls.minDistance = fit; controls.maxDistance = fit * 2.6;
   controls.screenSpacePanning = true;
   controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
   controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  controls.autoRotate = !still; controls.autoRotateSpeed = 1.4;
-  const stopSpin = () => { controls.autoRotate = false; };
-  controls.addEventListener('start', stopSpin);
+  // It turns slowly on its own the whole time it is out, pausing while a hand holds it
+  // and turning again a moment after it is let go.
+  controls.autoRotate = !still; controls.autoRotateSpeed = 1.6;
+  let spinTimer = 0;
+  controls.addEventListener('start', () => { clearTimeout(spinTimer); controls.autoRotate = false; });
+  controls.addEventListener('end', () => { clearTimeout(spinTimer); if (!still) spinTimer = setTimeout(() => { controls.autoRotate = true; wake(); }, 1500); });
+  // Moving it about never takes it out of view: the centre stays near the model, and the
+  // nearest the camera may come grows with how far it has been moved.
+  const keepInView = () => {
+    const t = controls.target;
+    if (t.length() > radius * 0.45) t.setLength(radius * 0.45);
+    controls.minDistance = fit * (1 + t.length() / radius);
+    const off = cam.position.clone().sub(t);
+    if (off.length() < controls.minDistance) cam.position.copy(t).add(off.setLength(controls.minDistance));
+  };
 
   // Drawn only while something moves: while it spins on its own, while a hand turns it,
   // and while it glides to rest. Otherwise the loop sleeps, and so does the GPU.
@@ -476,14 +497,18 @@ export function createViewer(canvasEl, it, env) {
   const size = () => {
     const w = canvasEl.clientWidth; const h = canvasEl.clientHeight;
     if (!w || !h) return;
-    renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); wake();
+    renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
+    fit = fitFor(cam.aspect); controls.maxDistance = fit * 2.6; keepInView(); wake();
   };
   const tick = () => {
     raf = 0;
     if (!alive || !visible) return;
     const moved = controls.update();
+    keepInView();
     renderer.render(scene, cam);
-    if (moved || controls.autoRotate) raf = requestAnimationFrame(tick);
+    // controls.update() fires 'change', which may already have asked for the next frame:
+    // only ever one frame in waiting, or the loops would multiply every frame
+    if ((moved || controls.autoRotate) && !raf) raf = requestAnimationFrame(tick);
   };
   function wake() { if (alive && !raf) raf = requestAnimationFrame(tick); }
   controls.addEventListener('change', wake);
@@ -491,9 +516,8 @@ export function createViewer(canvasEl, it, env) {
   document.addEventListener('visibilitychange', onVis);
   const ro = new ResizeObserver(size); ro.observe(canvasEl); size(); wake();
   return {
-    reset() { controls.reset(); wake(); },
     destroy() {
-      alive = false; cancelAnimationFrame(raf); ro.disconnect(); controls.dispose();
+      alive = false; clearTimeout(spinTimer); cancelAnimationFrame(raf); ro.disconnect(); controls.dispose();
       document.removeEventListener('visibilitychange', onVis);
       dispose(scene); renderer.dispose(); renderer.forceContextLoss();
     },

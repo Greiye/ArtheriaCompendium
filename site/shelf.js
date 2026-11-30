@@ -324,6 +324,8 @@ export async function shelfView(main, h, selectedKey) {
     const total = pageCount(); const pg = ((n % total) + total) % total;
     const todo = items.slice(pg * per * ROWS, (pg + 1) * per * ROWS);
     const step = (deadline) => {
+      // never while something is taken down: the live view has the GPU to itself
+      if (pop) { prepJob = setTimeout(() => { prepJob = idle(step); }, 1500); return; }
       while (todo.length && deadline.timeRemaining() > 4) { const it = todo.shift(); picture(it.key, it); }
       if (todo.length && location.hash.startsWith('#/stories')) prepJob = idle(step);
     };
@@ -471,7 +473,6 @@ export async function shelfView(main, h, selectedKey) {
         ${studio ? `<div class="td-stage">
           <canvas class="td-canvas" tabindex="0" aria-label="${esc(it.title)} in 3D. Drag to turn it, pinch or scroll to zoom, two fingers or right-drag to move it."></canvas>
           <p class="td-hint">${matchMedia('(pointer: coarse)').matches ? 'Drag to turn · pinch to zoom · two fingers to move' : 'Drag to turn · scroll to zoom · right-drag to move'}</p>
-          <button type="button" class="td-reset">Set it straight</button>
         </div>` : ''}
         <article class="td-card page">
           <button type="button" class="td-close" data-close aria-label="Put it back">×</button>
@@ -492,7 +493,6 @@ export async function shelfView(main, h, selectedKey) {
     let viewer = null;
     if (studio) {
       try { viewer = three.createViewer(el.querySelector('.td-canvas'), it, env); } catch { el.querySelector('.td-stage').remove(); }
-      el.querySelector('.td-reset')?.addEventListener('click', () => viewer?.reset());
     }
     pop = { el, viewer, from: itemEl };
 
@@ -518,7 +518,9 @@ export async function shelfView(main, h, selectedKey) {
     // then fills its card with more of the text
     preview(it).then((paras) => {
       if (pop?.el !== el) return;
-      const words = firstWords(paras, phone ? 900 : 1400);
+      // a taste, not the text: the first one or two paragraphs, never more than will sit
+      // in the card without scrolling
+      const words = firstWords(paras.slice(0, 2), phone ? 380 : 520);
       if (words.length) el.querySelector('.td-text').innerHTML = words.map((t) => `<p>${esc(t)}</p>`).join('');
     });
   }

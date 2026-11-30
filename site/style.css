@@ -1275,22 +1275,25 @@ html.popped, html.popped body { overflow: hidden; }
   position: relative; flex: 0 1 min(46vw, 34rem); aspect-ratio: 1; max-height: calc(100vh - 5rem);
   transition: transform .55s cubic-bezier(.2, .8, .2, 1), opacity .4s ease; transform-origin: 50% 50%;
 }
-.td-canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; outline: none; border-radius: 50%; }
+.td-canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; outline: none; }
 .td-canvas:active { cursor: grabbing; }
 .td-canvas:focus-visible { box-shadow: 0 0 0 2px var(--gilt); }
 .td-hint { position: absolute; left: 0; right: 0; bottom: .2rem; margin: 0; text-align: center; font-style: italic; font-size: .85rem; color: #d9c79e; opacity: .75; pointer-events: none; }
-.td-reset { position: absolute; top: .3rem; right: .3rem; font: inherit; font-size: .85rem; font-style: italic; color: #e3c27a; background: rgba(20, 12, 6, .55); border: 1px solid rgba(201, 162, 83, .5); border-radius: 999px; padding: .2rem .7rem; cursor: pointer; }
 .td-card {
-  position: relative; flex: 0 1 30rem; max-height: calc(100vh - 5rem); overflow-y: auto; margin: 0;
+  position: relative; flex: 0 1 30rem; overflow: visible; margin: 0;
   padding: 1.6rem 1.7rem 1.4rem; display: block;
   opacity: 0; transform: translateY(14px); transition: opacity .35s ease .15s, transform .45s cubic-bezier(.2, .8, .2, 1) .15s;
   box-shadow: inset 0 0 50px rgba(130, 88, 34, .35), 0 20px 50px rgba(0, 0, 0, .7);
 }
 .td-card .kind { margin: 0 0 .3rem; }
-.td-title { font-size: clamp(1.6rem, 3vw, 2.4rem); margin: 0; color: var(--ink); line-height: 1.04; padding-right: 2rem; }
+.td-title { font-size: clamp(1.6rem, 3vw, 2.4rem); margin: 0; color: var(--ink); line-height: 1.04; padding-inline: 2rem; text-align: center; text-wrap: balance; }
+.td-card .kind, .td-card .detail-sub, .td-card .detail-facts { text-align: center; }
+.td-card .kind { padding-inline: 2.4rem; }
 .td-text p { margin: .7rem 0 0; }
 .td-text p:first-child { margin-top: .9rem; }
-.td-actions { margin: 1.2rem 0 0; display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; }
+.td-actions { margin: 1.2rem 0 0; text-align: center; }
+.td-actions .read { display: block; width: max-content; max-width: 100%; margin: 0 auto .7rem; }
+.td-actions a:not(.read) { display: inline-block; margin: 0 .5rem; }
 .td-actions .read {
   font-family: var(--display); font-size: 1.15rem; color: #f3e2b8; background: linear-gradient(#8e2b1f, #6a1f16);
   border: 1px solid #c9a253; border-radius: 3px; padding: .45rem 1.1rem; text-decoration: none; box-shadow: 0 2px 0 rgba(0, 0, 0, .35);
@@ -1304,7 +1307,13 @@ html.popped, html.popped body { overflow: hidden; }
 @media (max-width: 760px) {
   .takedown { place-items: start center; overflow-y: auto; padding: .75rem; }
   .td-inner { flex-direction: column; gap: .75rem; }
-  .td-stage { flex: none; width: min(100%, 26rem); max-height: 52vh; }
+  .td-stage { flex: none; width: min(100%, 24rem); max-height: 36vh; }
+  .td-hint { font-size: .78rem; }
+  .td-card > * { margin-top: 0; }
+  .td-card .kind { font-size: .85rem; margin: 0 0 .5rem; }
+  .td-title { font-size: 1.55rem; margin-top: 0; }
+  .td-text p { margin-top: .55rem; }
+  .td-actions { margin-top: .9rem; }
   .td-card { flex: none; width: 100%; max-height: none; overflow: visible; padding: 1.3rem 1.2rem 1.2rem; }
 }
 @media (prefers-reduced-motion: reduce) { .td-stage, .td-card, .td-backdrop { transition: none !important; } }
