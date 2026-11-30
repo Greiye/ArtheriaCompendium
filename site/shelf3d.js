@@ -27,8 +27,9 @@ const brass = () => mat('#a8843f', { metalness: 0.8, roughness: 0.4 });
 const wood = (c = '#5a3a22') => mat(c, { roughness: 0.85 });
 const paperMat = (c = '#e8d6a8') => mat(c, { roughness: 0.95 });
 
-// textures are drawn at four canvas pixels per unit, so they stay sharp up close
-const PX = 4;
+// Textures are drawn at PX canvas pixels per unit: four for the live view, so they
+// stay sharp up close, and only as many as a shelf picture needs for the shelf.
+let PX = 4;
 function canvas(w, h, draw) {
   const c = document.createElement('canvas');
   c.width = Math.max(8, Math.round(w * PX)); c.height = Math.max(8, Math.round(h * PX));
@@ -308,6 +309,7 @@ function pot() {
 // Build the model for a shelf item (or filler). `env` carries the loaded pictures.
 export function buildModel(it, env) {
   const { CLOTH, hash, symbolImage, coverImage, phone } = env;
+  PX = env.px || 4;
   if (it.filler) {
     const r = rng(it.seed);
     if (it.shape === 'stack') return stack(r, CLOTH);
@@ -353,8 +355,15 @@ function dispose(obj) {
 }
 
 // ---------- still pictures for the shelf ----------
+// One renderer for the whole visit to the site, however often the shelf is opened (a
+// browser allows only a handful of WebGL contexts). Each picture is kept as a small PNG
+// blob, not a data URL, and only the most recent CACHE of them are kept; older ones are
+// let go, and drawn again if they come back.
+const CACHE = 220;
+let studio = null;
 export function createStudio() {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  if (studio) return studio;
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true, powerPreference: 'low-power' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
   renderer.setClearColor(0x000000, 0);
@@ -362,22 +371,27 @@ export function createStudio() {
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, -2000, 2000);
   cam.position.set(0, 0, 500); cam.lookAt(0, 0, 0);
   const dpr = Math.min(2, devicePixelRatio || 1);
-  const cache = new Map();
+  const texPx = Math.min(3, dpr * 1.25);
+  const cache = new Map(); // key -> { w, h, glow, flame, url, ready }
 
   // How a thing faces you on the shelf: books spine out, turned a little to show the
   // front board; a rare book face out; everything else a quarter turn, seen from above.
   const pose = (it, model) => {
-    if (it.shape === 'featured') { model.rotation.y = -Math.PI / 2 + 0.32; }
-    else if (model.userData.kind === 'book' && !(it.filler && it.shape === 'stack')) { model.rotation.y = 0.17; }
+    const kind = model.userData.kind;
+    if (it.shape === 'featured') model.rotation.y = -Math.PI / 2 + 0.32;
+    else if (kind === 'book') model.rotation.y = 0.17;
+    else if (kind === 'stack') model.rotation.y = 0.15;
     else model.rotation.y = 0.5;
     const tilt = new THREE.Group(); tilt.add(model); tilt.rotation.x = 0.1;
     return tilt;
   };
 
-  return {
+  studio = {
+    // Draws the thing now (its size is known at once); the PNG is ready a moment later.
     picture(key, it, env) {
-      if (cache.has(key)) return cache.get(key);
-      const model = buildModel(it, env);
+      const hit = cache.get(key);
+      if (hit) { cache.delete(key); cache.set(key, hit); return hit; } // most recently used last
+      const model = buildModel(it, { ...env, px: texPx });
       const holder = pose(it, model);
       scene.add(holder); holder.updateMatrixWorld(true);
       const bb = new THREE.Box3().setFromObject(holder);
@@ -387,12 +401,31 @@ export function createStudio() {
       cam.updateProjectionMatrix();
       renderer.setPixelRatio(dpr); renderer.setSize(w, h, false);
       renderer.render(scene, cam);
-      const out = { url: renderer.domElement.toDataURL('image/png'), w, h, glow: !!model.userData.glow, flame: !!model.userData.flame };
       scene.remove(holder); dispose(holder);
+      const out = { w, h, glow: !!model.userData.glow, flame: !!model.userData.flame, url: null };
+      out.ready = new Promise((done) => renderer.domElement.toBlob((blob) => {
+        out.url = blob ? URL.createObjectURL(blob) : ''; done(out.url);
+      }, 'image/png'));
       cache.set(key, out);
       return out;
     },
+    // Fill in the pictures of everything just put on the page.
+    hydrate(root) {
+      for (const img of root.querySelectorAll('img[data-pic]:not([src])')) {
+        const pic = cache.get(img.dataset.pic);
+        if (pic) pic.ready.then((url) => { if (url) img.src = url; });
+      }
+    },
+    // Let go of the oldest pictures beyond the cache's size (those on show stay drawn).
+    trim() {
+      for (const [key, pic] of cache) {
+        if (cache.size <= CACHE) break;
+        cache.delete(key);
+        pic.ready.then((url) => { if (url) setTimeout(() => URL.revokeObjectURL(url), 5000); });
+      }
+    },
   };
+  return studio;
 }
 
 // ---------- the live view in the pop-out ----------
@@ -403,7 +436,7 @@ export function createViewer(canvasEl, it, env) {
   renderer.setClearColor(0x000000, 0);
   renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
   const scene = new THREE.Scene(); lights(scene);
-  const model = buildModel(it, env);
+  const model = buildModel(it, { ...env, px: env.phone ? 3 : 4 });
   const holder = new THREE.Group(); holder.add(model); scene.add(holder);
   // turn it so it first faces you the way it reads best: books by the front cover
   if (model.userData.kind === 'book' && !(it.filler && it.shape === 'stack')) model.rotation.y = -Math.PI / 2 + 0.45;
@@ -437,20 +470,32 @@ export function createViewer(canvasEl, it, env) {
   const stopSpin = () => { controls.autoRotate = false; };
   controls.addEventListener('start', stopSpin);
 
-  let raf = 0; let alive = true;
+  // Drawn only while something moves: while it spins on its own, while a hand turns it,
+  // and while it glides to rest. Otherwise the loop sleeps, and so does the GPU.
+  let raf = 0; let alive = true; let visible = true;
   const size = () => {
     const w = canvasEl.clientWidth; const h = canvasEl.clientHeight;
     if (!w || !h) return;
-    renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
+    renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); wake();
   };
-  const ro = new ResizeObserver(size); ro.observe(canvasEl); size();
-  const tick = () => { if (!alive) return; controls.update(); renderer.render(scene, cam); raf = requestAnimationFrame(tick); };
-  tick();
+  const tick = () => {
+    raf = 0;
+    if (!alive || !visible) return;
+    const moved = controls.update();
+    renderer.render(scene, cam);
+    if (moved || controls.autoRotate) raf = requestAnimationFrame(tick);
+  };
+  function wake() { if (alive && !raf) raf = requestAnimationFrame(tick); }
+  controls.addEventListener('change', wake);
+  const onVis = () => { visible = !document.hidden; if (visible) wake(); };
+  document.addEventListener('visibilitychange', onVis);
+  const ro = new ResizeObserver(size); ro.observe(canvasEl); size(); wake();
   return {
-    reset() { controls.reset(); },
+    reset() { controls.reset(); wake(); },
     destroy() {
       alive = false; cancelAnimationFrame(raf); ro.disconnect(); controls.dispose();
-      dispose(scene); renderer.dispose();
+      document.removeEventListener('visibilitychange', onVis);
+      dispose(scene); renderer.dispose(); renderer.forceContextLoss();
     },
   };
 }

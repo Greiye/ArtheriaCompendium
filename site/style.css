@@ -66,7 +66,7 @@ a:hover { color: var(--rubric); text-decoration-color: currentColor; }
 
 /* ---------- the room: shell and bookcase rail ---------- */
 
-.shell { display: grid; grid-template-columns: 17rem 1fr; min-height: 100vh; }
+.shell { display: grid; grid-template-columns: 17rem minmax(0, 1fr); min-height: 100vh; }
 
 .rail {
   position: sticky; top: 0; height: 100vh; overflow-y: auto;
@@ -1211,7 +1211,7 @@ a.plaque:hover, a.plaque:focus-visible { filter: brightness(1.12); }
 .bookmark-tab svg { width: 1.4rem; height: 1.4rem; }
 .bookmark-tab:hover, .bookmark-tab:focus-visible { height: 8.5rem; }
 
-body.rail-hidden .shell { grid-template-columns: 0 1fr; }
+body.rail-hidden .shell { grid-template-columns: 0 minmax(0, 1fr); }
 body.rail-hidden .rail { transform: translateX(-100%); visibility: hidden; transition: transform .4s cubic-bezier(.4, 0, .2, 1), visibility 0s linear .4s; }
 body.rail-hidden .bookmark-tab { transform: translateY(0); }
 
@@ -1308,3 +1308,34 @@ html.popped, html.popped body { overflow: hidden; }
   .td-card { flex: none; width: 100%; max-height: none; overflow: visible; padding: 1.3rem 1.2rem 1.2rem; }
 }
 @media (prefers-reduced-motion: reduce) { .td-stage, .td-card, .td-backdrop { transition: none !important; } }
+
+/* the lore's shelves, four at a time, with large buttons either side to turn them */
+.rows-wrap { position: relative; --gutter: clamp(3rem, 6vw, 5rem); }
+/* the shelves' things keep clear of the buttons; the planks run on to the uprights */
+.rows-wrap .shelf { margin-inline: var(--gutter); min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; overscroll-behavior-x: contain; }
+.shelf-turn {
+  position: absolute; top: 50%; transform: translateY(-50%); z-index: 4;
+  width: clamp(2.6rem, 5vw, 4rem); height: clamp(5rem, 14vw, 9rem);
+  display: grid; place-items: center; padding: 0;
+  font-family: var(--display); font-size: clamp(2rem, 4vw, 3.2rem); line-height: 1; color: #e3c27a;
+  background: linear-gradient(180deg, #4a2f1c, #2c1b0f); border: 1px solid rgba(201, 162, 83, .65); border-radius: 999px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 230, 170, .18); cursor: pointer;
+  transition: background .2s ease, transform .2s ease, box-shadow .2s ease;
+}
+.shelf-turn.prev { left: .2rem; }
+.shelf-turn.next { right: .2rem; }
+.shelf-turn:hover, .shelf-turn:focus-visible { background: linear-gradient(180deg, #5d3c24, #3a2414); box-shadow: 0 0 0 2px var(--gilt), 0 8px 22px rgba(0, 0, 0, .6); }
+.shelf-turn:active { transform: translateY(-50%) scale(.96); }
+.rows-count { text-align: center; margin: .2rem 0 1.5rem; font-style: italic; font-size: .9rem; color: #d9c79e; opacity: .8; }
+@media (prefers-reduced-motion: no-preference) {
+  .rows.turning[data-dir="1"] { animation: shelf-in-right .35s cubic-bezier(.2, .8, .2, 1); }
+  .rows.turning[data-dir="-1"] { animation: shelf-in-left .35s cubic-bezier(.2, .8, .2, 1); }
+}
+@keyframes shelf-in-right { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+@keyframes shelf-in-left { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
+/* painting and layout stay inside each shelf; off-screen shelves skip rendering */
+.shelf-row { contain: layout paint; content-visibility: auto; contain-intrinsic-size: auto 17rem; }
+@media (max-width: 900px) {
+  .rows-wrap { --gutter: 2.9rem; }
+  .rows .shelf { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
+}

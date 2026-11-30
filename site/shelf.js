@@ -1,9 +1,9 @@
-// The library shelves: row after row, without end. The story books stand first;
-// after them every entry in the lore sits on the shelves as something you could
-// pick up — statues of its characters and gods, relics, scraps of paper, rolled
-// maps, specimen jars, and more books — with old unlabelled tomes, candles and
-// pots between them. When everything has been shelved, it all appears again in
-// a new order, so the shelves never run out.
+// The library shelves. The rare books and the Tales of Olde stand on their own
+// shelves; below them, four shelves at a time, every entry in the lore sits as
+// something you could pick up — statues of its characters and gods, relics, scraps
+// of paper, rolled maps, specimen jars, and more books — with old unlabelled tomes,
+// candles and pots between them. Large buttons either side turn to the next four
+// shelves or back, round and round.
 //
 // Everything is modelled in 3D from primitives (shelf3d.js): the shelf shows each
 // thing as a still picture, and taking one down opens it in a live view beside its
@@ -102,7 +102,13 @@ export async function shelfView(main, h, selectedKey) {
   }
   const phone = matchMedia('(max-width: 900px)').matches;
   const env = { CLOTH, hash, phone, symbolImage: (s) => loaded.get(s) || null, coverImage: (s) => loaded.get(s) || null };
-  const picture = (key, it) => { try { return studio.picture(`${key}${phone ? '~p' : ''}`, it, env); } catch { return null; } };
+  const picture = (key, it) => {
+    const k = `${key}${phone ? '~p' : ''}`;
+    try { return { ...studio.picture(k, it, env), key: k }; } catch { return null; }
+  };
+  // a shelf picture: its PNG fills in as soon as it is ready (studio.hydrate)
+  const picImg = (pic, cls = '') => `<img class="r3d${cls}"${pic.url ? ` src="${pic.url}"` : ''} data-pic="${esc(pic.key)}" width="${pic.w}" height="${pic.h}" alt="" draggable="false" decoding="async">`;
+  const hydrate = (root) => studio?.hydrate(root);
 
   main.innerHTML = `
     <section class="library${studio ? ' in-3d' : ''}" aria-label="The library shelves">
@@ -114,35 +120,24 @@ export async function shelfView(main, h, selectedKey) {
             <button type="button" class="item item-featured" data-key="${esc(b.key)}" aria-haspopup="dialog" aria-label="${esc(b.title)}, by ${esc(b.author)}"
               style="${coverVars(b)}">
               ${(() => { const pic = studio && picture(b.key, b); return pic
-                ? `<img class="r3d" src="${pic.url}" width="${pic.w}" height="${pic.h}" alt="" draggable="false">`
+                ? picImg(pic)
                 : `${coverHTML(b)}<span class="stand" aria-hidden="true"></span>`; })()}
             </button>`).join('')}
         </div>
         <div class="plank featured-plank"><span class="plaque">${esc(featured.label)}</span></div>
       </div>` : ''}
       ${olde.length ? '<div class="olde-rows" id="oldeRows" role="group" aria-label="Tales of Olde"></div>' : ''}
-      <div class="rows" id="rows"></div>
-      <div class="rows-end" id="rowsEnd" aria-hidden="true"></div>
+      <div class="rows-wrap" role="group" aria-label="The lore's shelves" aria-roledescription="carousel">
+        <button type="button" class="shelf-turn prev" id="shelfPrev" aria-label="The four shelves before these">‹</button>
+        <div class="rows" id="rows" aria-live="polite"></div>
+        <button type="button" class="shelf-turn next" id="shelfNext" aria-label="The next four shelves">›</button>
+      </div>
+      <p class="rows-count" id="rowsCount" aria-hidden="true"></p>
     </section>`;
 
   const rowsEl = document.getElementById('rows');
+  hydrate(main.querySelector('.featured-row') || main);
   const library = main.querySelector('.library');
-
-  // ---------- the stream of things to shelve ----------
-  const fr = rng(77);
-  function* stream() {
-    for (let cycle = 0; ; cycle++) {
-      const order = items.slice();
-      if (cycle > 0) { const r = rng(1000 + cycle); for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; } }
-      for (const it of order) {
-        yield it;
-        if (fr() < (cycle === 0 && it.key.startsWith('story') ? 0.1 : 0.28)) yield { filler: true, shape: ['tome', 'tome', 'stack', 'candle', 'pot'][Math.floor(fr() * 5)], seed: Math.floor(fr() * 1e6) };
-      }
-    }
-  }
-  const feed = stream();
-  let pending = null;
-  const next = () => { if (pending) { const p = pending; pending = null; return p; } return feed.next().value; };
 
   // ---------- drawing each thing ----------
   // Every book bears a symbol on its cover and spine: its own, when its note in the lore
@@ -156,7 +151,7 @@ export async function shelfView(main, h, selectedKey) {
     if (studio) {
       const pic = it.filler ? picture(`filler~${it.shape}~${it.seed}`, it) : picture(it.key, it);
       if (pic) {
-        const img = `<img class="r3d${pic.glow ? ' glow' : ''}" src="${pic.url}" width="${pic.w}" height="${pic.h}" alt="" draggable="false">`;
+        const img = picImg(pic, pic.glow ? ' glow' : '');
         if (it.filler) return { width: pic.w, html: `<span class="filler f3d${pic.flame ? ' candle' : ''}" aria-hidden="true">${img}</span>` };
         return { width: pic.w, html: `<button type="button" class="item item-3d item-${it.shape}" data-key="${esc(it.key)}" data-n="${id}" aria-haspopup="dialog" aria-label="${esc(it.title)}" title="${esc(it.title)}">${img}</button>` };
       }
@@ -276,22 +271,83 @@ export async function shelfView(main, h, selectedKey) {
     }
   }
 
-  // ---------- rows, added as you scroll ----------
-  let rowCount = 0;
-  function addRow() {
-    const room = Math.max(260, rowsEl.clientWidth - 48);
-    let used = 0; let html = '';
-    for (;;) {
-      const it = next();
-      const r = render(it);
-      if (used && used + r.width + 6 > room * 0.84) { pending = it; serial--; break; }
-      html += r.html; used += r.width + 6;
+  // ---------- the lore's shelves, four at a time ----------
+  // Only one page of shelves is ever in the page: 4 shelves of 10 to 15 things each,
+  // as many as the width allows. The buttons turn to the next page or back, wrapping
+  // round at either end.
+  const ROWS = 4;
+  // as many as fit the shelf's inside width (a thing takes about 72px with its share of
+  // the oddments between), never fewer than 10 nor more than 15; a phone's narrow shelf
+  // scrolls sideways to hold its 10
+  const shelfRoom = () => {
+    const probe = document.createElement('div'); probe.className = 'shelf'; probe.style.visibility = 'hidden';
+    rowsEl.append(probe); const cs = getComputedStyle(probe);
+    const room = probe.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); probe.remove();
+    return room;
+  };
+  const perShelf = () => Math.max(10, Math.min(15, Math.floor(shelfRoom() / 72)));
+  const FILL = ['tome', 'tome', 'stack', 'candle', 'pot'];
+  let per = 0; let pageAt = 0;
+  const pageCount = () => Math.max(1, Math.ceil(items.length / (per * ROWS)));
+  function showPage(n, { dir = 0 } = {}) {
+    per = perShelf();
+    const total = pageCount(); pageAt = ((n % total) + total) % total;
+    const start = pageAt * per * ROWS;
+    const fr = rng(500 + pageAt); // the same page always holds the same oddments
+    const shelves = [];
+    for (let row = 0; row < ROWS; row++) {
+      const slice = items.slice(start + row * per, start + (row + 1) * per);
+      if (!slice.length) break;
+      const cells = [];
+      slice.forEach((it, i) => {
+        cells.push(render(it).html);
+        if (i < slice.length - 1 && fr() < 0.14) cells.push(render({ filler: true, shape: FILL[Math.floor(fr() * FILL.length)], seed: Math.floor(fr() * 1e6) }).html);
+      });
+      shelves.push(`<div class="shelf-row"><div class="shelf" role="group" aria-label="Shelf ${pageAt * ROWS + row + 1}">${cells.join('')}</div><div class="plank" aria-hidden="true"></div></div>`);
     }
-    const row = document.createElement('div');
-    row.className = 'shelf-row';
-    row.innerHTML = `<div class="shelf" role="group" aria-label="Shelf ${++rowCount}">${html}</div><div class="plank" aria-hidden="true"></div>`;
-    rowsEl.append(row);
+    rowsEl.innerHTML = shelves.join('');
+    hydrate(rowsEl);
+    fitShelves();
+    rowsEl.dataset.dir = String(dir);
+    rowsEl.classList.remove('turning'); void rowsEl.offsetWidth; if (dir) rowsEl.classList.add('turning');
+    document.getElementById('rowsCount').textContent = `Shelves ${pageAt * ROWS + 1}–${pageAt * ROWS + shelves.length} · page ${pageAt + 1} of ${total}`;
+    studio?.trim?.();
+    if (studio) prepare(pageAt + 1);
   }
+  // While the browser is idle, draw the next page's things a few at a time, so turning
+  // to it is instant (their pictures then wait in the studio's cache).
+  let prepJob = 0;
+  function prepare(n) {
+    const idle = window.requestIdleCallback || ((f) => setTimeout(() => f({ timeRemaining: () => 8 }), 120));
+    const cancel = window.cancelIdleCallback || clearTimeout;
+    cancel(prepJob);
+    const total = pageCount(); const pg = ((n % total) + total) % total;
+    const todo = items.slice(pg * per * ROWS, (pg + 1) * per * ROWS);
+    const step = (deadline) => {
+      while (todo.length && deadline.timeRemaining() > 4) { const it = todo.shift(); picture(it.key, it); }
+      if (todo.length && location.hash.startsWith('#/stories')) prepJob = idle(step);
+    };
+    prepJob = idle(step);
+  }
+  // A crowded shelf shrinks its things to fit (down to 60% of their size); a phone's
+  // shelf that still cannot hold them scrolls sideways.
+  function fitShelves() {
+    for (const shelf of rowsEl.querySelectorAll('.shelf')) {
+      const imgs = [...shelf.querySelectorAll('img.r3d')];
+      imgs.forEach((im) => { im.style.width = ''; im.style.height = ''; });
+      if (shelf.scrollWidth <= shelf.clientWidth + 1) continue;
+      const cs = getComputedStyle(shelf); const pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+      const gaps = (shelf.children.length - 1) * (parseFloat(cs.columnGap) || 0);
+      const things = imgs.reduce((sum, im) => sum + im.width, 0);
+      const k = Math.max(0.6, Math.min(1, (shelf.clientWidth - pad - gaps - 2) / things));
+      imgs.forEach((im) => { im.style.width = `${Math.round(im.width * k)}px`; im.style.height = 'auto'; });
+      shelf.querySelectorAll('.item-3d').forEach((b) => { b.style.width = 'auto'; });
+    }
+  }
+  const turn = (d) => { sound.book(); showPage(pageAt + d, { dir: d }); };
+  document.getElementById('shelfPrev').addEventListener('click', () => turn(-1));
+  document.getElementById('shelfNext').addEventListener('click', () => turn(1));
+
   // The Tales of Olde fill as many shelves as they need, in order, with a plaque under the last.
   const oldeEl = document.getElementById('oldeRows');
   if (oldeEl) {
@@ -305,15 +361,18 @@ export async function shelfView(main, h, selectedKey) {
     oldeEl.innerHTML = shelves.map((html, i) => `
       <div class="shelf-row"><div class="shelf olde" role="group" aria-label="Tales of Olde, shelf ${i + 1}">${html.join('')}</div>
       <div class="plank${i === shelves.length - 1 ? ' featured-plank' : ''}"${i === shelves.length - 1 ? '' : ' aria-hidden="true"'}>${i === shelves.length - 1 ? '<a class="plaque" href="#/tales">Tales of Olde</a>' : ''}</div></div>`).join('');
+    hydrate(oldeEl);
   }
-  for (let i = 0; i < 4; i++) addRow();
-  const end = document.getElementById('rowsEnd');
-  const more = new IntersectionObserver((entries) => {
-    if (entries.some((e) => e.isIntersecting)) for (let i = 0; i < 3; i++) addRow();
-  }, { rootMargin: '600px 0px' });
-  more.observe(end);
-  // stop adding rows once this page is left
-  const stop = () => { more.disconnect(); clearTimeout(visionTimer); removeEventListener('hashchange', stopIfLeft); };
+  // open on the page that holds the thing a link points at, else the first
+  const linked = selectedKey ? items.findIndex((it) => it.key === selectedKey) : -1;
+  per = perShelf();
+  showPage(linked >= 0 ? Math.floor(linked / (per * ROWS)) : 0);
+  // re-shelve when the width changes enough to hold a different number per shelf
+  let resizeTimer = 0;
+  const onResize = () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (perShelf() !== per) showPage(Math.floor((pageAt * per * ROWS) / (perShelf() * ROWS))); else fitShelves(); }, 200); };
+  addEventListener('resize', onResize);
+  // let go of everything once this page is left
+  const stop = () => { clearTimeout(visionTimer); clearTimeout(resizeTimer); removeEventListener('resize', onResize); removeEventListener('hashchange', stopIfLeft); };
   const stopIfLeft = () => { if (!location.hash.startsWith('#/stories')) stop(); };
   addEventListener('hashchange', stopIfLeft);
 
