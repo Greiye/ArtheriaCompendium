@@ -133,7 +133,10 @@ const marked = makeMarked();
 const stripFootRefs = (s) => s.replace(/\[\^[^\]]+\]/g, '');
 // A picture alone on its line comes out of marked as <p><figure>…</figure></p>, which is not
 // valid HTML: browsers split it and leave empty paragraphs around the figure.
-const render = (s) => marked.parse(stripFootRefs(s)).replace(/<p>\s*(<figure>[\s\S]*?<\/figure>)\s*<\/p>/g, '$1');
+const render = (s) => marked.parse(stripFootRefs(s)).replace(/<p>\s*(<figure>[\s\S]*?<\/figure>)\s*<\/p>/g, '$1')
+  // a roll table (its first column headed d6, d20, ...) gets a button that rolls it (app.js)
+  .replace(/<table>(\s*<thead>\s*<tr>\s*<th[^>]*>\s*d(\d+)\s*<\/th>)/gi,
+    (m, head, die) => `<p class="roll"><button type="button" class="roll-btn" data-die="${die}">Roll a d${die}</button> <output class="roll-out" aria-live="polite"></output></p><table class="roll-table" data-die="${die}">${head}`);
 const renderInline = (s) => marked.parseInline(stripFootRefs(s));
 
 // ---------- sources (narrators) ----------
@@ -638,9 +641,44 @@ const noteSummary = (md) => {
   const t = plain(p);
   return t.length > 320 ? `${t.slice(0, t.lastIndexOf(' ', 320))}…` : t;
 };
+// Roll tables, for games: a Markdown table whose first header is a die (d4 to d100), under
+// the heading that names it ("### Who is at the store today? (d6)"). Each row is a result
+// for one number or a range ("1–2"). See the lore repo's CLAUDE.md, "Dropping in an idea".
+function rollTables(md) {
+  const out = []; let heading = ''; const lines = md.split('\n');
+  const cells = (l) => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+  for (let i = 0; i < lines.length; i++) {
+    const h = /^#{1,6}\s+(.+?)\s*$/.exec(lines[i]);
+    if (h) { heading = h[1]; continue; }
+    if (!/^\s*\|/.test(lines[i])) continue;
+    const head = cells(lines[i]); const die = /^d(\d+)$/i.exec(head[0] || '');
+    if (!die || !/^\s*\|?[\s:|-]+$/.test(lines[i + 1] || '')) continue;
+    const rows = [];
+    for (i += 2; i < lines.length && /^\s*\|/.test(lines[i]); i++) {
+      const [roll, ...rest] = cells(lines[i]);
+      const r = /^(\d+)(?:\s*[–—-]\s*(\d+))?$/.exec(roll);
+      if (!r) continue;
+      const n = (x) => (Number(x) === 0 && Number(die[1]) === 100 ? 100 : Number(x)); // d100's "00" is 100
+      rows.push({ roll, min: n(r[1]), max: n(r[2] || r[1]), text: plain(renderInline(rest.join(' | '))) });
+    }
+    i--;
+    if (rows.length) out.push({ title: heading.replace(/\s*\(d\d+\)\s*$/i, '').trim() || 'Roll table', die: Number(die[1]), rows });
+  }
+  return out;
+}
+
 for (const v of vaultNotes) {
   const md = readNote(v.rel);
   const n = v.entity.notes.find((x) => x.path === v.rel);
+  v.entity.tables = [...(v.entity.tables || []), ...rollTables(md)];
+  // a note's own properties describe its entry: an idea not yet canon, its tags
+  if (noteTitle(path.basename(v.rel)) === v.title) {
+    const props = propsOf(v.rel);
+    if (props.status) v.entity.status = String(props.status);
+    if (props.tags) v.entity.tags = listOf(props.tags).filter(Boolean);
+    if (props.origin) v.entity.origin = String(props.origin); // where it came from outside Artheria
+    if (props.created_by) v.entity.created_by = listOf(props.created_by).join(', '); // who made it, when not Mike
+  }
   Object.assign(n, { html: render(md), words: plain(md).split(' ').filter(Boolean).length, url: vaultUrl(v.rel) });
   if (!v.entity.summary_md) v.entity.summary_md = noteSummary(md);
 }
@@ -783,7 +821,7 @@ const write = (p, data) => {
 };
 const pub = (e) => {
   const { _keys, _res, line, ...rest } = e;
-  return { ...rest, disagreements: e.disagreements.map((d) => d.id), url: `${BASE}/api/${e.category}/${e.id}.json` };
+  return { ...rest, status: e.status || null, origin: e.origin || null, created_by: e.created_by || null, tags: e.tags || [], tables: e.tables || [], disagreements: e.disagreements.map((d) => d.id), url: `${BASE}/api/${e.category}/${e.id}.json` };
 };
 const pubArticle = ({ line, end, ownEnd, ...a }) => ({ ...a, url: `${BASE}/api/articles/${a.id}.json` });
 const dPub = ({ text_md, ...d }) => d;
@@ -793,8 +831,13 @@ const meta = { lore_repo: REPO_URL, lore_commit: loreCommit, built_at: builtAt }
 
 for (const [cat, info] of Object.entries(CATEGORIES)) {
   const list = entities.filter((e) => e.category === cat);
-  write(`${cat}.json`, { ...info, id: cat, count: list.length, intro: intros[cat] || null, results: list.map((e) => ({ id: e.id, name: e.name, kind: e.kind, group: e.group, summary: e.summary, url: `${BASE}/api/${cat}/${e.id}.json` })) });
+  write(`${cat}.json`, { ...info, id: cat, count: list.length, intro: intros[cat] || null, results: list.map((e) => ({ id: e.id, name: e.name, kind: e.kind, group: e.group, status: e.status || null, summary: e.summary, url: `${BASE}/api/${cat}/${e.id}.json` })) });
   for (const e of list) write(`${cat}/${e.id}.json`, { ...pub(e), disagreements: e.disagreements.map(dPub) });
+}
+// every roll table in the lore, with the entry it belongs to: one file for a game to load
+{
+  const all = entities.flatMap((e) => (e.tables || []).map((t) => ({ ...t, entry: { category: e.category, id: e.id, name: e.name, status: e.status || null, url: `${BASE}/api/${e.category}/${e.id}.json` } })));
+  write('tables.json', { count: all.length, results: all });
 }
 write('articles.json', { count: articles.length, results: articles.map((a) => ({ id: a.id, title: a.title, level: a.level, path: a.path, parent: a.parent, words: a.words, url: `${BASE}/api/articles/${a.id}.json` })) });
 const disagreementById = new Map(disagreements.map((d) => [d.id, d]));
@@ -966,7 +1009,7 @@ write('index.json', {
   endpoints: {
     category: BASE + '/api/{category}.json', entry: BASE + '/api/{category}/{id}.json', articles: BASE + '/api/articles.json', article: BASE + '/api/articles/{id}.json',
     disagreements: BASE + '/api/disagreements.json', sources: BASE + '/api/sources.json', source: BASE + '/api/sources/{id}.json', names: BASE + '/api/names.json',
-    timeline: BASE + '/api/timeline.json', stories: BASE + '/api/stories.json', search: BASE + '/api/search.json', graph: BASE + '/api/graph.json', everything: BASE + '/api/lore.json',
+    timeline: BASE + '/api/timeline.json', stories: BASE + '/api/stories.json', tables: BASE + '/api/tables.json', search: BASE + '/api/search.json', graph: BASE + '/api/graph.json', everything: BASE + '/api/lore.json',
   },
 });
 

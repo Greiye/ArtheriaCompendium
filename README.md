@@ -27,6 +27,7 @@ copied pictures) into `dist/` here. Nothing is ever written back to the lore.
 | `api/sources.json`, `api/sources/{id}.json` | The narrators and their leanings |
 | `api/names.json` | Canonical spellings and their variants |
 | `api/stories.json`, `api/stories/{id}.json` | The bookshelf: the Tales of Olde (`tales_of_olde: true`, with `year`), other session novels (with full text) and the long tales inside the lore book |
+| `api/tables.json` | Every roll table in the lore (`title`, `die`, `rows` of `{roll, min, max, text}`), each with the entry it belongs to. Entries carry their own in `tables` |
 | `api/lore.json` | Everything in one file, for games that import the whole world |
 
 ## Using the lore in a game
@@ -113,6 +114,8 @@ The Compendium holds no lore of its own; everything it shows comes from the lore
 
 - `aliases`: when a note's file name differs from its entry's name in `ARTHERIA.md` (`Peoples/The Elven.md` has `aliases: [Elves]`). Aliases also work as `[[link]]` targets.
 - `type: overview`: the note introduces its folder's category instead of being an entry (as notes named `… Main` do).
+- `status`: `idea` marks a note made from a dropped-in idea; its entry shows "An idea, not yet canon" and carries `"status": "idea"` in the API. `tags` are passed through too, `origin` (where an idea came from outside Artheria) and `created_by` (who made a character, when not Mike) are shown on its entry.
+- Roll tables: a Markdown table whose first header is a die (`| d6 | Result |`), under a heading naming it. The site gives it a Roll button; the API gives it as data. The lore repo's `CLAUDE.md` ("Dropping in an idea") has the format.
 - `symbol` (on a story or session note): a picture in the lore repo, as `"[[file.webp]]"`, shown on the book's cover and spine on the shelf and on its cover in the reader. Books without one bear the diamond of Artheria.
 - `frontispiece` (on a story or session note): a picture shown on the page facing the title page, in place of the marbled endpaper.
 
