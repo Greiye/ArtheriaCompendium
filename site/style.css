@@ -1348,3 +1348,22 @@ html.popped, html.popped body { overflow: hidden; }
   .rows-wrap { --gutter: 2.9rem; }
   .rows .shelf { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
 }
+
+/* ideas not yet canon, and roll tables */
+.status-idea {
+  display: inline-block; margin: .2rem 0 .8rem; padding: .15rem .7rem; font-style: italic; font-size: .9rem;
+  color: #6a4a12; background: rgba(201, 162, 83, .22); border: 1px dashed rgba(138, 106, 30, .7); border-radius: 999px;
+}
+.prose .roll { margin: .6rem 0 .3rem; display: flex; flex-wrap: wrap; align-items: baseline; gap: .4rem .8rem; }
+.roll-btn {
+  font-family: var(--display); font-size: 1rem; color: #f3e2b8; cursor: pointer;
+  background: linear-gradient(#8e2b1f, #6a1f16); border: 1px solid #c9a253; border-radius: 3px; padding: .25rem .8rem;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, .3);
+}
+.roll-btn:hover, .roll-btn:focus-visible { background: linear-gradient(#a4362a, #7a251b); }
+.roll-btn:active { transform: translateY(1px); }
+.roll-out { font-style: italic; color: var(--ink-soft); }
+.roll-table td:first-child, .roll-table th:first-child { width: 3.5rem; text-align: center; font-variant-numeric: lining-nums; }
+.roll-table tr.rolled td { background: rgba(201, 162, 83, .38); }
+@media (prefers-reduced-motion: no-preference) { .roll-table tr.rolled td { animation: rolled .9s ease-out; } }
+@keyframes rolled { from { background: rgba(201, 162, 83, .85); } to { background: rgba(201, 162, 83, .38); } }

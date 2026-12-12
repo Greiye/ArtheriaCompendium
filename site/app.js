@@ -99,6 +99,7 @@ async function entity(cat, id) {
       <p class="crumbs"><a href="#/">Artheria</a> / <a href="#/c/${cat}">${esc(catInfo.name)}</a></p>
       <h1>${esc(e.name)}</h1>
       ${kind.length ? `<p class="kind">${esc([...new Set(kind)].join(', '))}</p>` : '<p class="kind"></p>'}
+      ${e.status === 'idea' ? '<p class="status-idea" title="Its note in the lore repo is marked status: idea">An idea, not yet canon</p>' : ''}
       <div class="prose">
         ${e.disagreements.map((d) => noteHtml(d)).join('')}
         <div class="lede">${e.summary_html || ''}</div>
@@ -117,6 +118,31 @@ async function entity(cat, id) {
       </div>
     </article>`;
 }
+
+// Roll tables: the build puts a "Roll a d6" button above every table whose first column is
+// headed by a die. Rolling picks a number, lights up the row it lands on, and says it aloud.
+document.addEventListener('click', (ev) => {
+  const btn = ev.target.closest('.roll-btn');
+  if (!btn) return;
+  const die = Number(btn.dataset.die);
+  const table = btn.closest('p')?.nextElementSibling;
+  if (!die || !table || !table.matches('table.roll-table')) return;
+  const n = 1 + Math.floor(Math.random() * die);
+  let hit = null;
+  for (const tr of table.tBodies[0]?.rows || []) {
+    tr.classList.remove('rolled');
+    const m = /^(\d+)(?:\s*[–—-]\s*(\d+))?$/.exec(tr.cells[0]?.textContent.trim() || '');
+    if (!m) continue;
+    const lo = Number(m[1]) || (die === 100 ? 100 : 0); const hi = m[2] ? Number(m[2]) : lo;
+    if (n >= lo && n <= hi) hit = tr;
+  }
+  const out = btn.parentElement.querySelector('.roll-out');
+  if (hit) {
+    void hit.offsetWidth; hit.classList.add('rolled');
+    hit.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if (out) out.textContent = `Rolled ${n}: ${hit.cells[1]?.textContent.trim() || ''}`;
+  } else if (out) out.textContent = `Rolled ${n}`;
+});
 
 const childList = (a) => `<h2>In this section</h2><ul class="links">${a.children.map((c) => `<li><a href="#/a/${c.id}">${esc(c.title)}</a></li>`).join('')}</ul>`;
 
