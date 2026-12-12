@@ -1350,6 +1350,7 @@ html.popped, html.popped body { overflow: hidden; }
 }
 
 /* ideas not yet canon, and roll tables */
+.origin { margin: 0 0 1rem; font-size: .95rem; color: var(--ink-soft); }
 .status-idea {
   display: inline-block; margin: .2rem 0 .8rem; padding: .15rem .7rem; font-style: italic; font-size: .9rem;
   color: #6a4a12; background: rgba(201, 162, 83, .22); border: 1px dashed rgba(138, 106, 30, .7); border-radius: 999px;
