@@ -100,6 +100,7 @@ async function entity(cat, id) {
       <h1>${esc(e.name)}</h1>
       ${kind.length ? `<p class="kind">${esc([...new Set(kind)].join(', '))}</p>` : '<p class="kind"></p>'}
       ${e.status === 'idea' ? '<p class="status-idea" title="Its note in the lore repo is marked status: idea">An idea, not yet canon</p>' : ''}
+      ${e.created_by ? `<p class="origin"><em>Created by</em> ${esc(e.created_by)}</p>` : ''}
       ${e.origin ? `<p class="origin"><em>Where it came from:</em> ${esc(e.origin)}</p>` : ''}
       <div class="prose">
         ${e.disagreements.map((d) => noteHtml(d)).join('')}

@@ -677,6 +677,7 @@ for (const v of vaultNotes) {
     if (props.status) v.entity.status = String(props.status);
     if (props.tags) v.entity.tags = listOf(props.tags).filter(Boolean);
     if (props.origin) v.entity.origin = String(props.origin); // where it came from outside Artheria
+    if (props.created_by) v.entity.created_by = listOf(props.created_by).join(', '); // who made it, when not Mike
   }
   Object.assign(n, { html: render(md), words: plain(md).split(' ').filter(Boolean).length, url: vaultUrl(v.rel) });
   if (!v.entity.summary_md) v.entity.summary_md = noteSummary(md);
@@ -820,7 +821,7 @@ const write = (p, data) => {
 };
 const pub = (e) => {
   const { _keys, _res, line, ...rest } = e;
-  return { ...rest, status: e.status || null, origin: e.origin || null, tags: e.tags || [], tables: e.tables || [], disagreements: e.disagreements.map((d) => d.id), url: `${BASE}/api/${e.category}/${e.id}.json` };
+  return { ...rest, status: e.status || null, origin: e.origin || null, created_by: e.created_by || null, tags: e.tags || [], tables: e.tables || [], disagreements: e.disagreements.map((d) => d.id), url: `${BASE}/api/${e.category}/${e.id}.json` };
 };
 const pubArticle = ({ line, end, ownEnd, ...a }) => ({ ...a, url: `${BASE}/api/articles/${a.id}.json` });
 const dPub = ({ text_md, ...d }) => d;
