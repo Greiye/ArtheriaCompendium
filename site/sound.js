@@ -27,9 +27,12 @@ export const sound = (() => {
     return buf;
   };
 
-  function page() {
+  // speed: how hard the page was turned (1 a steady turn; up to about 2 a flick), which
+  // makes the rustle shorter and louder
+  function page(speed = 1) {
     const c = on && audio(); if (!c) return;
-    const t = c.currentTime + 0.01; const dur = 0.62 + Math.random() * 0.12;
+    const sp = Math.min(2.2, Math.max(0.6, Number(speed) || 1));
+    const t = c.currentTime + 0.01; const dur = (0.62 + Math.random() * 0.12) / Math.sqrt(sp);
     const src = c.createBufferSource(); src.buffer = noise(c, dur);
     const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 350;
     const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.7;
@@ -40,7 +43,7 @@ export const sound = (() => {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(0.22, t + 0.05);   // the lift
     g.gain.exponentialRampToValueAtTime(0.07, t + dur * 0.45);
-    g.gain.exponentialRampToValueAtTime(0.32, t + dur * 0.62); // the swish as it falls
+    g.gain.exponentialRampToValueAtTime(Math.min(0.5, 0.32 * Math.sqrt(sp)), t + dur * 0.62); // the swish as it falls
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     src.connect(hp).connect(bp).connect(g).connect(c.destination);
     src.start(t); src.stop(t + dur);

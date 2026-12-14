@@ -1085,24 +1085,19 @@ body.exploring[data-light="magelight"] .motes { display: block; }
 .toc button:hover span:first-child { color: var(--rubric); text-decoration: underline; }
 .toc .dots { flex: 1; border-bottom: 1px dotted var(--ink-soft); transform: translateY(-.3em); }
 
-/* turning a leaf */
-.flipper { position: absolute; top: 0; width: var(--pw); height: var(--ph); z-index: 4; transform-style: preserve-3d; pointer-events: none; }
-.flipper.fwd { left: var(--pw); transform-origin: left center; animation: leaf-fwd .8s cubic-bezier(.45, .05, .3, 1) forwards; }
-.flipper.bwd { left: 0; transform-origin: right center; animation: leaf-bwd .8s cubic-bezier(.45, .05, .3, 1) forwards; }
-.tome.single .flipper.fwd, .tome.single .flipper.unflip { left: 0; transform-origin: left center; }
-.flipper.unflip { animation: leaf-unflip .8s cubic-bezier(.45, .05, .3, 1) forwards; }
-.flipper .face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
-.flipper .face.back { transform: rotateY(180deg); }
-.flipper .face .sheet { left: 0; }
-.flipper .face::after { content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none; opacity: 0; animation: leaf-shade .8s ease-in-out forwards; }
-.flipper.fwd .face.front::after, .flipper.unflip .face.front::after { background: linear-gradient(90deg, rgba(60, 35, 10, .05), rgba(60, 35, 10, .45)); }
-.flipper.bwd .face.front::after { background: linear-gradient(270deg, rgba(60, 35, 10, .05), rgba(60, 35, 10, .45)); }
-.flipper .face.back::after { background: linear-gradient(270deg, rgba(60, 35, 10, .05), rgba(60, 35, 10, .4)); }
+/* turning a leaf (leaf.js): strips hinged one to the next, so the page curls */
+.leaf { position: absolute; top: 0; z-index: 4; transform-style: preserve-3d; pointer-events: none; }
+.strip { position: absolute; top: 0; transform-style: preserve-3d; transform-origin: left center; will-change: transform; }
+.slice { position: absolute; top: 0; left: 0; height: 100%; overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.slice.back { transform: rotateY(180deg); }
+.slice-in { position: absolute; top: 0; height: 100%; }
+.slice-in .sheet { left: 0 !important; }
+.slice .shade { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
+.leaf-shadow { position: absolute; top: 0; z-index: 3; opacity: 0; pointer-events: none;
+  background: linear-gradient(to right, rgba(40, 22, 8, 0), rgba(40, 22, 8, .14) 45%, rgba(40, 22, 8, .5) calc(100% - 34px), rgba(40, 22, 8, 0)); }
+.leaf-shadow.left { background: linear-gradient(to left, rgba(40, 22, 8, .55), rgba(40, 22, 8, 0) 55%); }
+.spread.dragging { cursor: grabbing; }
 .sheet.verso { background: var(--fibre), var(--paper); }
-@keyframes leaf-fwd { from { transform: rotateY(0); } to { transform: rotateY(-180deg); } }
-@keyframes leaf-bwd { from { transform: rotateY(0); } to { transform: rotateY(180deg); } }
-@keyframes leaf-unflip { from { transform: rotateY(-180deg); } to { transform: rotateY(0); } }
-@keyframes leaf-shade { 50% { opacity: 1; } 100% { opacity: 0; } }
 
 .turn {
   position: absolute; top: calc(14px + var(--ph) / 2 - 1.4rem); z-index: 6;
@@ -1368,3 +1363,154 @@ html.popped, html.popped body { overflow: hidden; }
 .roll-table tr.rolled td { background: rgba(201, 162, 83, .38); }
 @media (prefers-reduced-motion: no-preference) { .roll-table tr.rolled td { animation: rolled .9s ease-out; } }
 @keyframes rolled { from { background: rgba(201, 162, 83, .85); } to { background: rgba(201, 162, 83, .38); } }
+
+/* ---------- the reader's paper ---------- */
+.tome[data-paper="white"] { --paper: #f7f3ea; --foxing: none; }
+.tome[data-paper="kraft"] { --paper: #c9a878; --ink: #2a1a0c; --ink-soft: #4a3320; }
+.tome[data-paper="parchment"] { --paper: #e6cf9c; }
+.tome[data-paper="parchment"] .sheet { background: var(--fibre), var(--foxing), var(--foxing), var(--paper); background-position: 0 0, 0 0, 380px 240px, 0 0; }
+
+/* Crumpled and Folded: switched in the Paper menu, which reloads the book */
+.paper-wear { position: absolute; inset: 0; z-index: 4; pointer-events: none; mix-blend-mode: multiply; }
+.crumpled .paper-wear::before {
+  content: ""; position: absolute; inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='1200'%3E%3Cfilter id='c' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='turbulence' baseFrequency='0.0045 0.006' numOctaves='4' seed='31'/%3E%3CfeDiffuseLighting lighting-color='%23ffffff' surfaceScale='11' diffuseConstant='1'%3E%3CfeDistantLight azimuth='235' elevation='40'/%3E%3C/feDiffuseLighting%3E%3CfeComponentTransfer%3E%3CfeFuncR type='linear' slope='2.1' intercept='-0.38'/%3E%3CfeFuncG type='linear' slope='2.1' intercept='-0.38'/%3E%3CfeFuncB type='linear' slope='2.1' intercept='-0.38'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url%28%23c%29'/%3E%3C/svg%3E");
+  background-size: 900px 1200px; background-position: var(--wear-x) var(--wear-y);
+  opacity: .55;
+}
+.crumpled .sheet-body { filter: url(#crumpleWarp); }
+/* a letter folded in three, then in half: creases, and the panels set a little apart */
+.folded .paper-wear::after {
+  content: ""; position: absolute; inset: 0;
+  background:
+    linear-gradient(to bottom, transparent calc(33.33% - 10px), rgba(70, 45, 20, .16) calc(33.33% - 1px), rgba(255, 250, 235, .9) 33.33%, rgba(70, 45, 20, .1) calc(33.33% + 2px), transparent calc(33.33% + 12px)),
+    linear-gradient(to bottom, transparent calc(66.66% - 12px), rgba(70, 45, 20, .1) calc(66.66% - 2px), rgba(255, 250, 235, .9) 66.66%, rgba(70, 45, 20, .16) calc(66.66% + 1px), transparent calc(66.66% + 10px)),
+    linear-gradient(to right, transparent calc(50% - 8px), rgba(70, 45, 20, .13) calc(50% - 1px), rgba(255, 250, 235, .8) 50%, transparent calc(50% + 8px)),
+    linear-gradient(to bottom, rgba(70, 45, 20, .03) 33.33%, rgba(70, 45, 20, .08) 33.33% 66.66%, rgba(70, 45, 20, .02) 66.66%);
+}
+
+/* the Paper menu in the reader's bar */
+.tome-paper { position: relative; }
+.tome-paper > summary { cursor: pointer; list-style: none; font-style: italic; color: var(--gilt); padding: .15rem .6rem; border: 1px solid rgba(201, 162, 83, .4); border-radius: 2px; }
+.tome-paper > summary::-webkit-details-marker { display: none; }
+.tome-paper > summary::after { content: " ▾"; font-style: normal; font-size: .8em; }
+.tome-paper[open] > summary { background: rgba(201, 162, 83, .15); }
+.tome-paper-menu {
+  position: absolute; z-index: 20; top: calc(100% + .4rem); left: 50%; transform: translateX(-50%); min-width: 14rem;
+  padding: .7rem .9rem; color: var(--ink); background: var(--fibre), var(--paper); border: 1px solid var(--gilt-dim); border-radius: 3px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .55);
+}
+.tome-paper-menu fieldset { border: 0; margin: 0; padding: 0; }
+.tome-paper-menu fieldset + fieldset { margin-top: .6rem; padding-top: .55rem; border-top: 1px solid rgba(91, 70, 49, .25); }
+.tome-paper-menu legend { font-family: var(--display); color: var(--rubric); padding: 0; margin-bottom: .25rem; }
+.tome-paper-menu legend small { font-family: var(--text); font-style: italic; color: var(--ink-soft); font-size: .8em; }
+.tome-paper-menu label { display: flex; align-items: center; gap: .45rem; padding: .15rem 0; cursor: pointer; }
+.paper-defs { position: absolute; width: 0; height: 0; }
+
+/* ---------- the document viewer (relic.js): documents read only a certain way ---------- */
+.relic { margin: 1.5rem 0 2rem; }
+.relic-bar { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin-bottom: .75rem; }
+.relic-hint { flex: 1 1 100%; margin: 0; font-style: italic; color: var(--ink-soft); }
+.relic-tools { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.relic-tabs { display: flex; gap: .25rem; margin-left: auto; }
+.relic-tabs button, .relic-btn {
+  font: inherit; font-size: var(--step--1); padding: .35rem .8rem; border-radius: 3px; cursor: pointer;
+  background: var(--paper); color: var(--ink); border: 1px solid var(--paper-edge);
+}
+.relic-tabs button[aria-selected="true"], .relic-btn[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.relic-depth { display: flex; gap: .5rem; align-items: center; font-size: var(--step--1); }
+.relic-depth input { width: min(16rem, 50vw); accent-color: var(--rubric); }
+.relic-stage { position: relative; max-width: 40rem; margin: 0 auto; user-select: none; -webkit-user-select: none; }
+.relic-text { padding: 2rem 2.2rem; line-height: 1.55; }
+.relic-text h3 { color: inherit; margin: 0 0 1rem; text-align: center; font-family: var(--display); font-weight: normal; }
+.relic-text p { margin: 0 0 .8rem; }
+.relic-defs { position: absolute; }
+@media (max-width: 600px) { .relic-text { padding: 1.4rem 1.2rem; font-size: .95rem; } .relic-tabs { margin-left: 0; } }
+
+/* stone: carved letters, nearly invisible until a light rakes across them or charcoal is rubbed over */
+.tablet {
+  position: relative; border-radius: 10px 14px 9px 12px; overflow: hidden; touch-action: none; cursor: crosshair;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' seed='9'/%3E%3CfeColorMatrix values='0 0 0 0 .3 0 0 0 0 .28 0 0 0 0 .25 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23n)'/%3E%3C/svg%3E"),
+    radial-gradient(ellipse at 30% 20%, #c2bdb3, #9e978b 70%, #857e73);
+  box-shadow: inset 0 0 0 2px rgba(255,255,255,.08), inset 0 0 40px rgba(0,0,0,.45), 0 6px 18px rgba(0,0,0,.35);
+}
+.tablet .charcoal { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tablet > .relic-text.carved { color: rgba(96,88,78,.2); }
+.tablet .carved-lit { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .25s;
+  -webkit-mask-image: radial-gradient(circle 190px at var(--lx, 50%) var(--ly, 50%), #000 30%, transparent 100%);
+  mask-image: radial-gradient(circle 190px at var(--lx, 50%) var(--ly, 50%), #000 30%, transparent 100%); }
+.tablet.lit .carved-lit { opacity: 1; }
+.tablet.rubbing .carved-lit { display: none; }
+.tablet .carved-lit .carved { color: rgba(80,72,62,.7); }
+.tablet .carved { position: relative; font-family: var(--display); font-size: 1.08em; letter-spacing: .02em; transition: text-shadow .08s; }
+.tablet.rubbing { cursor: cell; }
+.tablet.rubbing .carved { text-shadow: none !important; }
+/* the recesses keep the bare stone: the letters are painted with the tablet's own surface,
+   so they vanish on clean stone and stand out pale wherever charcoal has gone */
+.tablet.rubbing > .relic-text.carved, .tablet { --stone:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' seed='9'/%3E%3CfeColorMatrix values='0 0 0 0 .3 0 0 0 0 .28 0 0 0 0 .25 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23n)'/%3E%3C/svg%3E"),
+    radial-gradient(ellipse at 30% 20%, #c2bdb3, #9e978b 70%, #857e73); }
+.tablet.rubbing > .relic-text.carved { color: transparent; background: var(--stone); -webkit-background-clip: text; background-clip: text; }
+.tablet .rake { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: soft-light; }
+.tablet.rubbing .rake { display: none; }
+
+/* water and mud: the ink shows only below the surface */
+.vessel { position: relative; border-radius: 6px; overflow: hidden; touch-action: none; cursor: ns-resize; padding: 1.2rem; }
+.vessel.water { background: linear-gradient(#6d5a46, #4a3b2d); }
+.vessel.mud { background: linear-gradient(#4b3426, #2e1d14); }
+.dip { position: relative; display: grid; }
+.dip > * { grid-area: 1 / 1; }
+.dry-page { border-radius: 3px; }
+.dry-page.vellum { background: linear-gradient(170deg, #efe5cf, #e2d3b1); box-shadow: 0 3px 10px rgba(0,0,0,.4); }
+.dry-page.bark { background: repeating-linear-gradient(92deg, #8a6a4c 0 7px, #7a5b3f 7px 11px, #93735a 11px 19px); box-shadow: 0 3px 10px rgba(0,0,0,.5); }
+.wet-ink { position: relative; z-index: 2; clip-path: inset(calc(100% - var(--level, 0%)) 0 0 0); }
+.waterink { color: #1d3d5c; filter: url(#ripple-water); }
+.mudink { color: #f3d8c2; text-shadow: 0 0 6px rgba(255,220,200,.35); filter: url(#ripple-mud); }
+.liquid { position: absolute; left: -1.2rem; right: -1.2rem; bottom: -1.2rem; height: calc(var(--level, 0%) + 1.2rem); z-index: 1; pointer-events: none; transition: height .12s linear; }
+.water .liquid { background: linear-gradient(rgba(120,170,200,.42), rgba(40,80,110,.55)); }
+.mud .liquid { background: linear-gradient(#7a1d16, #4d0f0b 60%, #300806); }
+.wet-ink, .liquid { transition: clip-path .12s linear, height .12s linear; }
+.surface { position: absolute; left: 0; right: 0; top: -3px; height: 6px; border-radius: 50%; }
+.water .surface { background: rgba(225,240,255,.6); box-shadow: 0 0 8px rgba(225,240,255,.6); }
+.mud .surface { background: #9a2b20; box-shadow: 0 1px 4px rgba(0,0,0,.5); }
+
+/* light: moth-ink on black paper, shown only inside the lamp's circle */
+.blackpage { position: relative; border-radius: 3px; overflow: hidden; touch-action: none; cursor: none; background: #141110; box-shadow: 0 6px 18px rgba(0,0,0,.45); --lx: -50%; --ly: -50%; --lr: 140px; }
+.mothink {
+  color: #e9dfb8; text-shadow: 0 0 4px rgba(255,240,190,.55);
+  -webkit-mask-image: radial-gradient(circle calc(var(--lr) * var(--flick, 1)) at var(--lx) var(--ly), #000 35%, transparent 100%);
+  mask-image: radial-gradient(circle calc(var(--lr) * var(--flick, 1)) at var(--lx) var(--ly), #000 35%, transparent 100%);
+}
+.lampglow { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(circle calc(var(--lr) * 1.3 * var(--flick, 1)) at var(--lx) var(--ly), rgba(255,200,120,.16), transparent 100%); }
+
+/* sun: the ink shows only where sunlight falls between the leaf shadows */
+.sunpage { position: relative; border-radius: 3px; overflow: hidden; background: linear-gradient(160deg, #fff4d6, #f4e2b4); box-shadow: 0 6px 18px rgba(0,0,0,.3); }
+.sunink {
+  color: #7a4f14;
+  -webkit-mask-image: var(--sunmask); mask-image: var(--sunmask);
+  -webkit-mask-size: 520px 620px; mask-size: 520px 620px;
+}
+.leafshade { position: absolute; inset: -40px; pointer-events: none; background-image: var(--leaves); background-size: 520px 620px; mix-blend-mode: multiply; }
+
+/* burn: the old script burns away into Common */
+.ashpage { position: relative; border-radius: 3px; overflow: hidden; cursor: pointer; background: radial-gradient(ellipse at 50% 40%, #4a2c1c, #2a170e 80%); box-shadow: 0 6px 18px rgba(0,0,0,.45); }
+.ashpage .beneath { color: #f2c98c; text-shadow: 0 0 6px rgba(255,140,40,.35); }
+.ashpage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ashpage.burned canvas { display: none; }
+.ashpage.burned { cursor: default; }
+
+/* cloth: a banner on a pole, rippling in the wind */
+.medium-cloth { display: flex; perspective: 900px; padding: 1rem 0 2rem; }
+.pole { flex: none; width: 12px; border-radius: 6px; background: linear-gradient(90deg, #3b2414, #8a5a32, #3b2414); margin-top: -1rem; }
+.banner { position: relative; flex: 1; transform-style: preserve-3d; }
+.weft-size { visibility: hidden; }
+.weft { position: absolute; top: 0; bottom: 0; transform-origin: 0 50%; transform-style: preserve-3d; }
+.weft .cut { position: absolute; top: 0; bottom: 0; left: 0; overflow: hidden; }
+.weft-in {
+  position: absolute; top: 0; bottom: 0; color: #f0dca0;
+  background: repeating-linear-gradient(0deg, rgba(0,0,0,.06) 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, rgba(255,255,255,.04) 0 1px, transparent 1px 3px), linear-gradient(#7d1a1a, #5e1212);
+  border-bottom: 6px double #c9a253;
+}
+.weft .stitched { font-family: var(--display); }
+.weft .fold { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(0,0,0,.5), rgba(0,0,0,0) 70%); opacity: 0; pointer-events: none; }

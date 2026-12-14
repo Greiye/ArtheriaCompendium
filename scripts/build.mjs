@@ -684,6 +684,16 @@ for (const v of vaultNotes) {
     if (props.tags) v.entity.tags = listOf(props.tags).filter(Boolean);
     if (props.origin) v.entity.origin = String(props.origin); // where it came from outside Artheria
     if (props.created_by) v.entity.created_by = listOf(props.created_by).join(', '); // who made it, when not Mike
+    // a document read a certain way (stone, water, mud, light, sun, burn, cloth): its
+    // "## Page" sections are the pages the site's document viewer shows, one at a time
+    if (props.medium) {
+      const heads = [...md.matchAll(/^##\s+(.*)$/gm)];
+      const pages = heads.map((m, k) => ({ m, k })).filter(({ m }) => /^Page\s+\d+/i.test(m[1])).map(({ m, k }) => ({
+        title: m[1].replace(/^Page\s+\d+\s*[:.–—-]?\s*/i, '').trim(),
+        html: render(md.slice(m.index + m[0].length, heads[k + 1]?.index ?? md.length).trim()),
+      }));
+      v.entity.document = { medium: String(props.medium).toLowerCase(), burns_from: props.burns_from ? String(props.burns_from) : null, pages };
+    }
   }
   Object.assign(n, { html: render(md), words: plain(md).split(' ').filter(Boolean).length, url: vaultUrl(v.rel) });
   if (!v.entity.summary_md) v.entity.summary_md = noteSummary(md);
