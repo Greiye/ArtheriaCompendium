@@ -320,7 +320,7 @@ export function buildModel(it, env) {
   }
   const r = rng(hash(it.key));
   if (it.shape === 'featured') {
-    return book({ H: 236, D: 34, W: 160, color: it.cover?.base || '#2b2440', title: it.title, kind: 'A rare book', coverImage: coverImage(it.cover?.image) });
+    return book({ H: 236, D: 34, W: 160, color: it.cover?.base || '#2b2440', title: it.title, kind: it.external === false ? it.label : 'A rare book', coverImage: coverImage(it.cover?.image) });
   }
   if (it.shape === 'book') {
     const [color] = CLOTH[hash(it.key) % CLOTH.length];
