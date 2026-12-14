@@ -102,6 +102,7 @@ async function entity(cat, id) {
       ${e.status === 'idea' ? '<p class="status-idea" title="Its note in the lore repo is marked status: idea">An idea, not yet canon</p>' : ''}
       ${e.created_by ? `<p class="origin"><em>Created by</em> ${esc(e.created_by)}</p>` : ''}
       ${e.origin ? `<p class="origin"><em>Where it came from:</em> ${esc(e.origin)}</p>` : ''}
+      ${e.document?.pages?.length ? '<section class="relic" id="relic" aria-label="The document"></section>' : ''}
       <div class="prose">
         ${e.disagreements.map((d) => noteHtml(d)).join('')}
         <div class="lede">${e.summary_html || ''}</div>
@@ -109,7 +110,7 @@ async function entity(cat, id) {
         ${article ? `<h2>From the lore book</h2>${article.html}
           ${article.full ? '' : `<p><a href="#/a/${article.id}">Read the whole section</a></p>`}
           ${!article.full && article.children.length ? childList(article) : ''}` : ''}
-        ${(e.notes || []).map((n) => `<h2>${e.notes.length > 1 ? `From the notes: ${esc(n.title)}` : 'From the notes'}</h2>${n.html || ''}
+        ${(e.notes || []).map((n) => `<h2>${e.document ? 'Transcription' : e.notes.length > 1 ? `From the notes: ${esc(n.title)}` : 'From the notes'}</h2>${n.html || ''}
           <p class="cites"><a href="${n.url}" target="_blank" rel="noopener">See this note in the lore repo</a></p>`).join('')}
       </div>
       ${e.related.length ? `<h2>Related</h2><ul class="links">${e.related.map((r) => `<li><a href="#/e/${r.category}/${r.id}">${esc(r.name)}</a></li>`).join('')}</ul>` : ''}
@@ -119,6 +120,9 @@ async function entity(cat, id) {
         <p><a href="api/${cat}/${id}.json">This entry as JSON</a></p>
       </div>
     </article>`;
+  // a document that can be read only a certain way: in water, by light, in the sun, by fire...
+  const relic = main.querySelector('#relic');
+  if (relic) import('./relic.js').then((m) => { if (relic.isConnected) m.mount(relic, e.document, e.name, esc); }).catch(() => relic.remove());
 }
 
 // Roll tables: the build puts a "Roll a d6" button above every table whose first column is
