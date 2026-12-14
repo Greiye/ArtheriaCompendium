@@ -96,12 +96,13 @@ function makeMarked() {
   const m = new Marked({ gfm: true, breaks: false });
   m.use({
     renderer: {
-      image({ href, text: alt }) {
+      image({ href, text: alt, title }) {
         const rel = href.replace(/^\.?\//, '');
         const altText = alt || '';
+        const caption = title === 'alt-only' ? '' : altText; // embed alt text is not a caption
         if (!/^https?:/.test(rel) && fs.existsSync(path.join(LORE, rel))) {
           existingImages.add(rel);
-          return `<figure><img loading="lazy" src="${encodeURI(rel)}" alt="${altText.replace(/"/g, '&quot;')}">${altText ? `<figcaption>${altText}</figcaption>` : ''}</figure>`;
+          return `<figure><img loading="lazy" src="${encodeURI(rel)}" alt="${altText.replace(/"/g, '&quot;')}">${caption ? `<figcaption>${caption}</figcaption>` : ''}</figure>`;
         }
         return `<span class="img-missing" title="${rel}">Picture not in the lore repo yet${altText ? `: ${altText}` : ''}</span>`;
       },
@@ -534,9 +535,14 @@ const noteTarget = new Map(); // note name (any case) -> href
 const hrefOf = (e) => `#/e/${e.category}/${e.id}`;
 function obsidian(md) {
   return frontMatter(md).body.replace(/\r\n/g, '\n')
-    .replace(/!\[\[([^\]|#]+)(?:[|#][^\]]*)?\]\]/g, (m, f) => {
+    // ![[file.webp|alt text]]: Obsidian's embed, whose text after | is the picture's alt
+    // text (a number there is a width, and is ignored). The alt text describes the picture
+    // for screen readers and anyone the image fails to reach; it is not shown as a caption.
+    .replace(/!\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]/g, (m, f, extra) => {
       const rel = imageFiles.get(f.trim());
-      return rel ? `![](<${rel}>)` : '';
+      if (!rel) return '';
+      const alt = (extra || '').split('|').map((x) => x.trim()).find((x) => x && !/^\d+(x\d+)?$/.test(x)) || '';
+      return alt ? `![${alt.replace(/[[\]]/g, '')}](<${rel}> "alt-only")` : `![](<${rel}>)`;
     })
     .replace(/\[\[([^\]|#]*)(?:#([^\]|]*))?(?:\|([^\]]+))?\]\]/g, (m, target, heading, label) => {
       const text = (label || target || heading || '').trim();
