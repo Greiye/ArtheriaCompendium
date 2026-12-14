@@ -44,9 +44,9 @@ export async function shelfView(main, h, selectedKey) {
   // rare books (the lore repo's Rare Books/ notes, built into featured.json), shown face out on the top shelf
   const featured = await fetch('featured.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const rare = (featured?.books || []).map((b) => ({
-    key: `featured~${b.id}`, shape: 'featured', title: b.title, subtitle: `by ${b.author}${b.credit ? `. ${b.credit}` : ''}`,
-    label: 'A rare book of great renown', blurb: b.blurb, details: b.details || [],
-    href: b.link, external: true, action: b.linkLabel || 'Find the book', links: b.related || [], cover: b.cover || {}, author: b.author,
+    key: `featured~${b.id}`, shape: 'featured', title: b.title, subtitle: b.author ? `by ${b.author}${b.credit ? `. ${b.credit}` : ''}` : null, readLabel: b.entry ? 'Read the document' : null,
+    label: b.entry ? (b.kind || 'A document') : 'A rare book of great renown', blurb: b.blurb, details: b.details || [],
+    href: b.entry || b.link, external: !b.entry, action: b.entry ? 'Read it here' : (b.linkLabel || 'Find the book'), links: b.related || [], cover: b.cover || {}, author: b.author,
     visions: (b.visions || []).filter((v) => v && v.src),
   }));
 
@@ -117,7 +117,7 @@ export async function shelfView(main, h, selectedKey) {
         <div class="shelf featured" role="group" aria-label="${esc(featured.label)}">
           <div class="vision" id="vision" aria-hidden="true"></div>
           ${rare.map((b) => `
-            <button type="button" class="item item-featured" data-key="${esc(b.key)}" aria-haspopup="dialog" aria-label="${esc(b.title)}, by ${esc(b.author)}"
+            <button type="button" class="item item-featured" data-key="${esc(b.key)}" aria-haspopup="dialog" aria-label="${esc(b.title)}${b.author ? `, by ${esc(b.author)}` : ''}"
               style="${coverVars(b)}">
               ${(() => { const pic = studio && picture(b.key, b); return pic
                 ? picImg(pic)
@@ -464,7 +464,7 @@ export async function shelfView(main, h, selectedKey) {
     if (!quiet) sound.book();
     showVision(it);
     const isBook = it.shape === 'book' || it.shape === 'featured';
-    const read = it.external ? (it.action || 'Find the book') : isBook ? 'Read the book' : 'Open the entry';
+    const read = it.external ? (it.action || 'Find the book') : it.readLabel || (isBook ? 'Read the book' : 'Open the entry');
     const el = document.createElement('div');
     el.className = 'takedown'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'tdTitle');
     el.innerHTML = `

@@ -910,7 +910,9 @@ body.exploring[data-light="magelight"] .motes { display: block; }
   .v-layer, .v-layer.on, .v-layer.off, .v-cover-layer, .v-cover-layer.on { transform: none; transition: opacity 2s ease; }
 }
 
-.shelf.featured { justify-content: center; gap: 2.5rem; min-height: 21rem; padding-top: 2.5rem; }
+.shelf.featured { justify-content: safe center; gap: 1.5rem; min-height: 21rem; padding-top: 2.5rem; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x proximity; scrollbar-width: thin; }
+.shelf.featured > .item-featured { flex: none; scroll-snap-align: center; }
+.featured-row { min-width: 0; max-width: 100%; }
 .item-featured {
   display: flex; flex-direction: column; align-items: center;
   width: auto; transform-origin: 50% 100%;

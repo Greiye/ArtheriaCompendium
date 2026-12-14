@@ -686,6 +686,8 @@ for (const v of vaultNotes) {
     if (props.created_by) v.entity.created_by = listOf(props.created_by).join(', '); // who made it, when not Mike
     // a document read a certain way (stone, water, mud, light, sun, burn, cloth): its
     // "## Page" sections are the pages the site's document viewer shows, one at a time
+    // featured: true puts the entry face out on the library's top shelf, beside the rare books
+    if (props.featured === true || props.featured === 'true') v.entity.featured = { cover_color: props.cover_color ? String(props.cover_color) : null };
     if (props.medium) {
       const heads = [...md.matchAll(/^##\s+(.*)$/gm)];
       const pages = heads.map((m, k) => ({ m, k })).filter(({ m }) => /^Page\s+\d+/i.test(m[1])).map(({ m, k }) => ({
@@ -1081,6 +1083,18 @@ fs.cpSync(path.join(ROOT, 'site'), OUT, { recursive: true });
         .map((m) => { existingImages.add(m[1]); return { src: encodeURI(m[1]), caption: m[2].trim() }; }),
     };
   });
+  // entries whose notes say featured: true (the lore's documents, say), read here on the site
+  const HOW = { stone: 'Carved in stone', water: 'Read only under water', mud: 'Read only in the mire', light: 'Read only by lamplight', sun: 'Read only in the sun', burn: 'Read only by fire', cloth: 'Woven on a banner' };
+  for (const e of entities.filter((x) => x.featured)) {
+    const doc = e.document;
+    books.push({
+      id: `${e.category}-${e.id}`, title: e.name, author: '', credit: '', entry: `#/e/${e.category}/${e.id}`,
+      kind: doc ? (HOW[doc.medium] || 'A document') : null,
+      details: doc ? [`${doc.pages.length} page${doc.pages.length === 1 ? '' : 's'}`, ...(e.status === 'idea' ? ['An idea, not yet canon'] : [])] : [],
+      blurb: e.summary || '', link: null, linkLabel: null, related: [],
+      cover: { image: null, base: e.featured.cover_color, veins: [] }, visions: [],
+    });
+  }
   if (books.length) fs.writeFileSync(path.join(OUT, 'featured.json'), JSON.stringify({ label: label || 'Rare books', books }, null, 2));
   console.log(`rare books ${books.length}`);
 }
