@@ -253,6 +253,10 @@ input[type=range]{width:100%;accent-color:var(--ink)}
 #trdest{flex:1;min-width:0;padding:5px 8px;border-radius:8px;border:1px solid var(--rule);background:#fffaf0;color:var(--ink);font:500 12px "Instrument Sans",sans-serif}
 #trcard #tr-o{margin-top:8px;line-height:1.45}
 .ttrav text{pointer-events:none}
+.portal{position:absolute;left:0;top:0;display:flex;align-items:flex-end;gap:4px;padding:0;border:0;background:none;cursor:pointer;pointer-events:auto;will-change:transform}
+.portal img{width:30px;height:40px;filter:drop-shadow(0 3px 4px rgba(0,0,0,.35));transition:transform .15s}
+.portal:hover img{transform:translateY(-3px)}
+.portal span{margin-bottom:6px;padding:2px 7px 3px;border-radius:6px;background:#fffaf0;color:#4a3f8f;font:600 11.5px/1.2 "Instrument Sans",sans-serif;white-space:nowrap;box-shadow:0 0 0 1px rgba(74,63,143,.3)}
 </style>
 </head>
 <body class="poff tsoff">
@@ -1243,7 +1247,7 @@ if (typeof module !== 'undefined') module.exports = World;
     weatherTick(dt); travTick(Math.min(0.25, rawDt / 1000));
     if (animating() && !document.hidden && now - lastAnim > animGap) { uniforms.uTime.value += (now - lastAnim) / 1000; lastAnim = now; dirty = true; if (spin && LOOK.night) { tod = (tod + dt * 0.4) % 24; setTod(); } }
     if (moving || dirty || interacting) {
-      const r0 = performance.now(); updateCamera(); renderer.render(scene, cam); placeLabels(); placeTrav(); updateRose(); dirty = false;
+      const r0 = performance.now(); updateCamera(); renderer.render(scene, cam); placeLabels(); placeTrav(); placePortals(); updateRose(); dirty = false;
       renderMs = renderMs * 0.9 + (performance.now() - r0) * 0.1; animGap = clamp(renderMs * 4, QL[qLevel].gap, 250); autoQuality(rawDt, now);      // animation never takes more than about a quarter of the time
       // dynamic render resolution: drop to 1x while frames run long, go back up when still
       if (moving || interacting) { if (dt > 0.03) slowFrames++; else slowFrames = Math.max(0, slowFrames - 1); if (slowFrames > 8 && quality > 1) { quality = 1; resize(); slowFrames = 0; } }
@@ -1301,7 +1305,7 @@ if (typeof module !== 'undefined') module.exports = World;
     const was = ptrs.has(e.pointerId); ptrs.delete(e.pointerId); if (ptrs.size < 2) lastPinch = 0;
     if (!ptrs.size) { interacting = 0; canvas.classList.remove('dragging'); detailSoon(); }
     if (pinDown && !ptrs.size) { const f = pinDown; pinDown = null; if (was && dragMoved < 5 && e.type === 'pointerup') f(); return; }
-    if (was && dragMoved < 5 && e.type === 'pointerup') { const r = canvas.getBoundingClientRect(); if (placing) placeAt(e.clientX - r.left, e.clientY - r.top); else selectAt(e.clientX - r.left, e.clientY - r.top); }
+    if (was && dragMoved < 5 && e.type === 'pointerup') { const r = canvas.getBoundingClientRect(); if (portalMove) portalPlace(e.clientX - r.left, e.clientY - r.top); else if (placing) placeAt(e.clientX - r.left, e.clientY - r.top); else selectAt(e.clientX - r.left, e.clientY - r.top); }
   };
   canvas.addEventListener('pointerup', endPtr); canvas.addEventListener('pointercancel', endPtr);
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -3378,6 +3382,65 @@ if (typeof module !== 'undefined') module.exports = World;
   uniforms.uTrlOn.value = 1; $('#trlim').textContent = T.fmtFt(H_LIMIT);
   setType('walker');
 
+  // ---------------------------------------------------------------- game portals: Mike's connected games, each a pin that opens a card
+  // A portal opens its game with ?from=artheria&return=<this map>&via=map, so the game can offer "Back to the map".
+  // Editors move a portal with the card's Move button; the spot is saved with the map (world/portals).
+  const PORTAL_PIN = 'data:image/png;base64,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';
+  const PORTALS = [
+    { id: 'iron-sparrow', name: 'Iron Sparrow', tag: 'Sword of the Sky', blurb: 'A drone game of Falconers and machine hosts, set in Artheria.', url: 'https://greiye.github.io/IronSparrow-DroneGame/', at: null }
+  ];
+  const MAP_HOME = 'https://greiye.github.io/ArtheriaCompendium/world/';
+  const portalReturn = () => (location.protocol === 'https:' && location.hostname === 'greiye.github.io' ? location.origin + location.pathname : MAP_HOME);
+  function portalURL(P) { const u = new URL(P.url); u.searchParams.set('from', 'artheria'); u.searchParams.set('return', portalReturn()); u.searchParams.set('via', 'map'); return u.href; }
+  let portalMove = null;
+  {
+    const land = snapWalk(MAPW * 0.5, MAPH * 0.5, TTYPES.walker) || [MAPW * 0.5, MAPH * 0.5];
+    PORTALS.forEach((P, i) => { P.at = [land[0] + i * 12, land[1]]; });
+  }
+  for (const P of PORTALS) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'portal'; b.title = P.name + ': connected game';
+    b.innerHTML = '<img alt="" src="' + PORTAL_PIN + '"><span></span>'; b.lastChild.textContent = P.name; labelsEl.appendChild(b); P.el = b;
+    const open = () => showPortal(P);
+    b.addEventListener('click', (e) => { if (e.detail === 0) open(); }); b.addEventListener('pointerdown', (e) => grabFromPin(e, open));
+  }
+  function placePortals() {
+    const t = uniforms.uT.value;
+    for (const P of PORTALS) {
+      let vis = t < 0.6 && !fogHides(P.at[0], P.at[1]);
+      if (vis) { const p = projMap(P.at[0], P.at[1]); vis = p[3] < 1 && (t < 0.5 || p[2] > 0.15) && p[0] > -60 && p[1] > -60 && p[0] < vw + 60 && p[1] < vh + 60; if (vis) P.el.style.transform = `translate(${(p[0] - 15).toFixed(1)}px,${(p[1] - 40).toFixed(1)}px)`; }
+      P.el.style.display = vis ? '' : 'none';
+    }
+  }
+  function showPortal(P) {
+    card.textContent = '';
+    const x = el('button', 'x', '\u00d7', card); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.onclick = () => { card.hidden = true; };
+    el('h3', '', P.name, card); el('div', 'sub', 'Connected game \u00b7 ' + P.tag + ' \u00b7 hex ' + hexAt(P.at[0], P.at[1]).ref, card);
+    el('p', 'note2', P.blurb, card);
+    const acts = el('div', 'acts', null, card);
+    const go = el('a', 'pill on', 'Play ' + P.name + ' \u2197', acts); go.href = portalURL(P); go.target = '_blank'; go.rel = 'noopener';
+    go.title = 'Opens the game; its menu has a Back to the map link';
+    if (canWrite) { const mv = el('button', 'pill', 'Move', acts); mv.type = 'button'; mv.onclick = () => { card.hidden = true; portalMove = P; canvas.classList.add('placing'); note('Click the map where ' + P.name + ' should stand. Esc cancels.'); if (innerWidth <= 820) setSheet(false); }; }
+    if (portalReturn() === MAP_HOME && location.hostname !== 'greiye.github.io') el('p', 'small', 'Back to the map returns to the Compendium copy of this map.', card);
+    card.hidden = false;
+  }
+  function portalPlace(sx, sy) {
+    const P = portalMove; portalMove = null; canvas.classList.remove('placing'); note('');
+    const m = pick(sx, sy); if (!P || !m) return;
+    P.at = [m[0], m[1]]; dirty = true; savePortals(); showPortal(P);
+  }
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && portalMove) { portalMove = null; canvas.classList.remove('placing'); note(''); } });
+  function savePortals() {
+    if (!canWrite) return; const body = {}; for (const P of PORTALS) { const a = T.toAz(P.at[0], P.at[1]); body[P.id] = { ax: Math.round(a[0] * 100) / 100, ay: Math.round(a[1] * 100) / 100 }; }
+    if (!db) { localSet('artheria-portals', body); return; }
+    writeDoc('world/portals', () => body);
+  }
+  (async () => {
+    let v = null;
+    if (db) { const s = await within(db.doc('world/portals').get(), 4000); if (s && s.exists) v = s.data(); } else v = localGet('artheria-portals', null);
+    if (v) for (const P of PORTALS) { const q = v[P.id]; if (q && Number.isFinite(+q.ax) && Number.isFinite(+q.ay)) P.at = T.fromAz(+q.ax, +q.ay); }
+    dirty = true;
+  })();
+
   // ---------------------------------------------------------------- go
   resize();
   setMode('biomes');
@@ -3392,7 +3455,7 @@ if (typeof module !== 'undefined') module.exports = World;
   setQuality(qMode === 'auto' ? qLevel : qMode, qMode === 'auto');
   $('#loading').classList.add('done');
   requestAnimationFrame(frame);
-  window.__map = { treeCount: () => TREES.n, treeInst: () => treeGeos.map((g) => g.instanceCount), weatherAt: (x, y) => weatherAt(x, y), setDay: (d) => setDay(d), flyTo: (x, y) => flyTo(x, y), setD(k) { view.d = view.dT = dFit * k; dirty = true; }, openTown, genTown, SITES, updateDetail, pickLoose, view, uniforms, T, D, pick, zoomBy, panBy, get dFit() { return dFit; }, infoAt, PINS, LOCS, pickTrip, TRV, fogCv, startTrav, goTo, enterTown, leaveTown, townGoTo, findPath, setType, KEYS, get curG() { return curG; } };
+  window.__map = { treeCount: () => TREES.n, treeInst: () => treeGeos.map((g) => g.instanceCount), weatherAt: (x, y) => weatherAt(x, y), setDay: (d) => setDay(d), flyTo: (x, y) => flyTo(x, y), setD(k) { view.d = view.dT = dFit * k; dirty = true; }, openTown, genTown, SITES, updateDetail, pickLoose, view, uniforms, T, D, pick, zoomBy, panBy, get dFit() { return dFit; }, infoAt, PINS, LOCS, pickTrip, TRV, fogCv, PORTALS, showPortal, startTrav, goTo, enterTown, leaveTown, townGoTo, findPath, setType, KEYS, get curG() { return curG; } };
 })();
 </script>
 </body>
