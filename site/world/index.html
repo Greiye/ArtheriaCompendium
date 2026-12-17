@@ -2957,4 +2957,15 @@ if (typeof module !== 'undefined') module.exports = World;
 </body>
 </html>
 
+<script>
+(() => {
+  const q = new URLSearchParams(location.search), ref = document.referrer;
+  const back = q.get('from') === 'compendium' || (ref && new URL(ref, location.href).pathname.startsWith(location.pathname.replace(/world\/.*$/, '')) && !new URL(ref, location.href).pathname.includes('/world/'));
+  if (!back) return;
+  const a = document.createElement('a'); a.href = '../'; a.id = 'backcomp'; a.innerHTML = '&#8592; Return to the Compendium';
+  a.style.cssText = 'position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:60;padding:.45rem .95rem;font:italic 15px Georgia,serif;color:#f6ecd4;background:rgba(43,33,24,.88);border:1px solid #c9a253;border-radius:999px;text-decoration:none;box-shadow:0 6px 16px rgba(0,0,0,.35)';
+  const put = () => document.body.appendChild(a); document.body ? put() : addEventListener('DOMContentLoaded', put);
+  new MutationObserver(() => { const t = document.getElementById('town'); a.style.display = t && !t.hidden ? 'none' : ''; }).observe(document.documentElement, { attributes: true, subtree: true, attributeFilter: ['hidden'] });
+})();
+</script>
 </body></html>
