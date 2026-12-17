@@ -1084,7 +1084,7 @@ fs.cpSync(path.join(ROOT, 'site'), OUT, { recursive: true });
     };
   });
   // entries whose notes say featured: true (the lore's documents, say), read here on the site
-  const HOW = { stone: 'Carved in stone', water: 'Read only under water', mud: 'Read only in the mire', light: 'Read only by lamplight', sun: 'Read only in the sun', burn: 'Read only by fire', cloth: 'Woven on a banner' };
+  const HOW = { stone: 'Carved in stone', water: 'Read only under water', mud: 'Read only in the mire', light: 'Read only by lamplight', sun: 'Read only in the sun', burn: 'Read only by fire', cloth: 'Woven on a banner', banner: 'Woven on a banner', curtain: 'Woven on a hanging' };
   for (const e of entities.filter((x) => x.featured)) {
     const doc = e.document;
     books.push({
