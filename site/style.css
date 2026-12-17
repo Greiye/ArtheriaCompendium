@@ -1502,17 +1502,46 @@ html.popped, html.popped body { overflow: hidden; }
 .ashpage.burned canvas { display: none; }
 .ashpage.burned { cursor: default; }
 
-/* cloth: a banner on a pole, rippling in the wind */
-.medium-cloth { display: flex; perspective: 900px; padding: 1rem 0 2rem; }
-.pole { flex: none; width: 12px; border-radius: 6px; background: linear-gradient(90deg, #3b2414, #8a5a32, #3b2414); margin-top: -1rem; }
-.banner { position: relative; flex: 1; transform-style: preserve-3d; }
-.weft-size { visibility: hidden; }
-.weft { position: absolute; top: 0; bottom: 0; transform-origin: 0 50%; transform-style: preserve-3d; }
-.weft .cut { position: absolute; top: 0; bottom: 0; left: 0; overflow: hidden; }
-.weft-in {
-  position: absolute; top: 0; bottom: 0; color: #f0dca0;
-  background: repeating-linear-gradient(0deg, rgba(0,0,0,.06) 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, rgba(255,255,255,.04) 0 1px, transparent 1px 3px), linear-gradient(#7d1a1a, #5e1212);
-  border-bottom: 6px double #c9a253;
+/* cloth: a banner hanging from a brass rod on rings, rippling in the wind.
+   The face is real HTML (HTML-in-Canvas where available, drawn texture
+   elsewhere); the rod and rings are plain CSS over the cloth canvas. */
+.medium-cloth, .medium-banner, .medium-curtain { padding: .5rem 0 1.5rem; user-select: text; -webkit-user-select: text; }
+.hanging { position: relative; max-width: 38rem; margin: 0 auto; padding-top: 1.1rem; }
+.rod {
+  position: absolute; top: .55rem; left: -1.2rem; right: -1.2rem; height: 10px; border-radius: 5px; z-index: 2;
+  background: linear-gradient(180deg, #f0d488, #c9a253 35%, #8d6c33 70%, #e6c878);
+  box-shadow: 0 2px 5px rgba(0,0,0,.45);
 }
-.weft .stitched { font-family: var(--display); }
-.weft .fold { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(0,0,0,.5), rgba(0,0,0,0) 70%); opacity: 0; pointer-events: none; }
+.rod .finial {
+  position: absolute; top: 50%; width: 20px; height: 20px; border-radius: 50%; transform: translateY(-50%);
+  background: radial-gradient(circle at 35% 30%, #f6e2a0, #c9a253 55%, #7a5a26);
+  box-shadow: 0 2px 5px rgba(0,0,0,.45);
+}
+.rod .finial-l { left: -14px; } .rod .finial-r { right: -14px; }
+.rod .ring {
+  position: absolute; top: -3px; width: 17px; height: 30px; margin-left: -8px; border-radius: 50%;
+  border: 3px solid #c9a253; border-top-color: #e6c878; border-bottom-color: #8d6c33;
+  box-shadow: inset 0 1px 2px rgba(255,240,200,.7), 0 2px 3px rgba(0,0,0,.4);
+}
+.cloth-gl { display: block; width: 100%; filter: drop-shadow(0 20px 18px rgba(0,0,0,.4)); }
+/* the live face: laid out inside the canvas, uploaded as the cloth texture */
+.cloth-face {
+  color: #f3e2b0; font-family: var(--display);
+  background:
+    repeating-linear-gradient(0deg, rgba(0,0,0,.07) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgba(255,255,255,.035) 0 1px, transparent 1px 3px),
+    linear-gradient(#8e1f1f, #741616 55%, #5e1212);
+  box-shadow: inset 0 0 0 3px rgba(201,162,83,.75), inset 0 0 0 8px rgba(201,162,83,.25);
+}
+.cloth-face .stitched { font-family: var(--display); padding: 3rem 3.2rem; font-size: 1.35rem; line-height: 1.6; }
+.cloth-face .stitched h3 { font-size: 1.9rem; }
+@media (max-width: 600px) { .cloth-face .stitched { padding: 2rem 1.6rem; font-size: 1.1rem; } }
+/* no WebGL: a still hanging with the folds painted on */
+.cloth-static {
+  color: #f3e2b0; font-family: var(--display); margin-top: .4rem;
+  background:
+    repeating-linear-gradient(90deg, rgba(0,0,0,.28) 0 26px, rgba(255,220,180,.10) 52px, rgba(0,0,0,.05) 78px, rgba(0,0,0,.28) 104px),
+    repeating-linear-gradient(0deg, rgba(0,0,0,.07) 0 1px, transparent 1px 3px),
+    linear-gradient(#8e1f1f, #741616 55%, #5e1212);
+  box-shadow: inset 0 0 0 3px rgba(201,162,83,.75), inset 0 0 0 8px rgba(201,162,83,.25), 0 20px 18px rgba(0,0,0,.4);
+}

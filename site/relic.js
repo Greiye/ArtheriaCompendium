@@ -7,10 +7,16 @@
 //   light  moth-ink on black paper, shown only inside your light
 //   sun    sun-ink, shown only where sunlight falls between swaying leaf shadows
 //   burn   an old script that burns away into the Common text beneath
-//   cloth  a banner rippling in the wind; send it a gust
+//   cloth  a banner hanging from a rod, rippling in the wind; send it a gust
+//          (aliases: banner, curtain)
+// Not everything in the compendium is a book: an artifact declares how it is read
+// with `medium:` in its lore note, and MEDIA below is the registry of presentations.
+// To add a new kind of artifact (a statue, a jar, a map on a table...), add one
+// MEDIA entry, one HINT line, and its CSS; entries then opt in by naming the medium.
 // Everything works in every browser. The text stays real HTML wherever it can (the
-// burn's old script is drawn on a canvas over the real Common text), and the entry
-// page keeps a plain transcription below for search and screen readers.
+// burn's old script is drawn on a canvas over the real Common text; the banner uses
+// HTML-in-Canvas where available), and the entry page keeps a plain transcription
+// below for search and screen readers.
 
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const coarse = matchMedia('(pointer: coarse)').matches;
@@ -23,6 +29,8 @@ const HINT = {
   sun: 'Sun-ink: the words show only where the sunlight falls between the leaves.',
   burn: 'Written in Infernling script. Set it alight to read what lies beneath.',
   cloth: 'A banner in the wind. Send it a gust.',
+  banner: 'A banner in the wind. Send it a gust.',
+  curtain: 'A hanging in the wind. Send it a gust.',
 };
 
 // ---------- sound: a few synthesised noises, following the site's sound switch ----------
@@ -232,46 +240,217 @@ const MEDIA = {
     return () => stopLoop?.();
   },
 
-  // ---------- cloth: a banner rippling in the wind ----------
-  cloth(stage, page, tools) {
-    stage.innerHTML = '<div class="pole"></div><div class="banner"></div>';
-    tools.innerHTML = '<button type="button" class="relic-btn" id="gust">Send a gust</button>';
-    const ban = stage.querySelector('.banner');
-    const n = coarse ? 14 : 22;
-    const r = () => ban.getBoundingClientRect();
-    let W = r().width || 480; let sw = W / n;
-    // The strips are chained, each hinged on the edge of the one before (as the book's
-    // curling page is), so the cloth stays one surface however it bends.
-    const build = () => {
-      W = r().width || 480; sw = W / n;
-      let inner = '';
-      for (let k = n - 1; k >= 0; k--) inner = `<div class="weft" style="left:${k ? sw : 0}px;width:${sw}px"><div class="cut" style="width:${sw + 1}px"><div class="weft-in" style="left:${-k * sw}px;width:${W}px">${pageHtml(page, 'stitched')}</div><i class="fold"></i></div>${inner}</div>`;
-      ban.innerHTML = `<div class="weft-size" aria-hidden="true">${pageHtml(page, 'stitched')}</div>${inner}`;
-    };
-    build();
-    const wefts = () => [...ban.querySelectorAll('.weft')];
-    let gust = 0; let els = wefts();
-    tools.querySelector('#gust').addEventListener('click', () => { gust = 1; whoosh(); });
-    ban.addEventListener('pointermove', (ev) => { gust = Math.max(gust, Math.min(0.4, Math.abs(ev.movementX || 0) / 60)); });
-    const onResize = () => { build(); els = wefts(); };
-    addEventListener('resize', onResize);
-    if (reduce) return () => removeEventListener('resize', onResize);
-    const stopLoop = loop((t) => {
-      gust *= 0.985;
-      const amp = 0.05 + 0.16 * gust; const speed = 2.2 + 3.5 * gust; const len = 0.6 - 0.15 * gust;
-      // the banner's depth at the start of each strip: a wave running out from the pole,
-      // growing toward the free edge; each strip turns to meet the next
-      const z = (k) => { const u = k / n; return Math.sin(k * len - t * speed) * amp * W * u * (0.4 + u); };
-      let prev = 0;
-      els.forEach((el, k) => {
-        const abs = Math.atan2(z(k + 1) - z(k), sw) * 180 / Math.PI;
-        el.style.transform = `rotateY(${(abs - prev).toFixed(2)}deg)`; prev = abs;
-        el.firstChild.lastChild.style.opacity = (Math.min(1, Math.abs(abs) / 45) * (abs > 0 ? 0.9 : 0.35)).toFixed(3);
-      });
-    });
-    return () => { stopLoop(); removeEventListener('resize', onResize); };
-  },
+  // ---------- cloth: a banner hanging from a rod, rippling in the wind ----------
+  cloth(stage, page, tools) { return hangingCloth(stage, page, tools); },
+  banner(stage, page, tools) { return hangingCloth(stage, page, tools); },
+  curtain(stage, page, tools) { return hangingCloth(stage, page, tools); },
 };
+
+// ---------- hanging cloth: a banner on a rod with rings ----------
+// The banner's face is real HTML. Where Chrome's HTML-in-Canvas API exists
+// (stable in Chrome 157), the face lives inside the canvas as a drawable
+// element and is uploaded to a WebGL texture on the paint event, so the
+// words stay selectable, findable and readable by screen readers while the
+// cloth shader waves them. Everywhere else the same face is drawn once to
+// an offscreen 2D canvas and used as the texture instead: same hanging
+// cloth, same folds and sheen, only the live DOM text is missing (the
+// transcription below the stage still carries the words). With no WebGL at
+// all, a still cloth with painted folds stands in.
+function hangingCloth(stage, page, tools) {
+  tools.innerHTML = '<button type="button" class="relic-btn" id="gust">Send a gust</button>';
+  const rings = Array.from({ length: 9 }, (_, i) => `<i class="ring" style="left:${4 + i * 11.5}%"></i>`).join('');
+  stage.innerHTML = `
+    <div class="hanging">
+      <div class="rod" aria-hidden="true"><i class="finial finial-l"></i>${rings}<i class="finial finial-r"></i></div>
+      <canvas class="cloth-gl" content="drawable"><div class="cloth-face" drawable>${pageHtml(page, 'stitched')}</div></canvas>
+    </div>`;
+  const wrap = stage.querySelector('.hanging');
+  const canvas = stage.querySelector('.cloth-gl');
+  const face = stage.querySelector('.cloth-face');
+  let gust = 0;
+  tools.querySelector('#gust').addEventListener('click', () => { gust = 1; whoosh(); });
+  wrap.addEventListener('pointermove', (ev) => { gust = Math.max(gust, Math.min(0.45, Math.abs(ev.movementX || 0) / 55)); });
+
+  const gl = canvas.getContext('webgl2', { alpha: true, antialias: true });
+  if (!gl) { // no WebGL: a still hanging, folds painted in CSS
+    canvas.replaceWith(Object.assign(document.createElement('div'), { className: 'cloth-static', innerHTML: pageHtml(page, 'stitched') }));
+    return null;
+  }
+  const liveHtml = typeof gl.texElementSubImage2D === 'function' && typeof canvas.captureElementImage === 'function';
+
+  // --- the face texture: live HTML where possible, drawn cloth otherwise ---
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  let texW = 0; let texH = 0; let aspect = 0.95;
+  const drawn = clothFaceCanvas(page); // also sizes the stage before any paint
+  aspect = drawn.height / drawn.width;
+  const uploadDrawn = () => {
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, drawn);
+    texW = drawn.width; texH = drawn.height;
+  };
+  uploadDrawn(); // a face from the first frame, even before the live one paints
+  if (liveHtml) {
+    canvas.onpaint = () => {
+      try {
+        const img = canvas.captureElementImage(face);
+        const w = Math.ceil(img.width); const h = Math.ceil(img.height);
+        if (!w || !h) return;
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        if (w !== texW || h !== texH) { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); texW = w; texH = h; }
+        gl.texElementSubImage2D(gl.TEXTURE_2D, 0, 0, 0, face, { width: w, height: h });
+        aspect = Math.min(1.45, Math.max(0.55, h / w)); fit();
+        // tell the browser where the words landed, so selection and
+        // screen-reader bounds follow the cloth (approximately: a wave
+        // is not an affine transform, so this is the cloth's rectangle)
+        canvas.updateElementGeometry?.(face, { canvasTransform: new DOMMatrix().translate(0, canvas.offsetTop) });
+      } catch { /* keep the drawn face */ }
+    };
+    canvas.requestPaint?.();
+  }
+
+  // --- cloth shader: pinned at the rings, freer toward the hem ---
+  const vs = `#version 300 es
+    in vec2 a_uv; uniform float u_time; uniform float u_gust;
+    out vec2 v_uv; out vec3 v_pos;
+    float depth(vec2 uv, float t, float g) {
+      float hang = uv.y; // 0 at the rod, 1 at the hem
+      float folds = sin(uv.x * 26.0 + sin(uv.x * 7.0) * 1.6) * 0.014 * (0.35 + hang);
+      float wave = sin(uv.x * 8.0 - t * 2.1 + hang * 2.4) * 0.040 * hang
+                 + sin(uv.x * 15.0 + t * 3.0 + hang * 5.0) * 0.018 * hang;
+      float billow = sin(uv.x * 5.0 - t * 6.5) * 0.10 * g * hang * hang
+                   + sin(hang * 3.14159) * 0.06 * g;
+      return folds + wave + billow;
+    }
+    void main() {
+      vec2 uv = a_uv; float t = u_time; float g = u_gust;
+      float z = depth(uv, t, g);
+      float sway = sin(t * 0.9 + uv.y * 3.0) * 0.008 * uv.y + g * 0.03 * uv.y;
+      vec2 p = vec2(mix(-0.95, 0.95, uv.x) + sway,
+                    mix(0.97, -0.93, uv.y) + g * 0.07 * uv.y * uv.y + abs(z) * 0.18);
+      v_uv = uv; v_pos = vec3(p, z);
+      gl_Position = vec4(p, -z * 0.4, 1.0);
+    }`;
+  const fs = `#version 300 es
+    precision highp float;
+    in vec2 v_uv; in vec3 v_pos; uniform sampler2D u_face; uniform float u_time;
+    out vec4 outColor;
+    float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    void main() {
+      // the jagged edge: the hem is cut deliberately ragged
+      float notch = 0.010 + 0.022 * abs(fract(v_uv.x * 13.0) - 0.5) * 2.0;
+      if (v_uv.y > 1.0 - notch) discard;
+      if (v_uv.x < 0.002 * hash(vec2(floor(v_uv.y * 90.0), 3.0))) discard;
+      vec4 face = texture(u_face, v_uv);
+      vec3 n = normalize(cross(dFdx(v_pos), dFdy(v_pos)));
+      if (n.z < 0.0) n = -n;
+      vec3 light = normalize(vec3(-0.45, 0.55, 0.85));
+      float diff = 0.55 + 0.55 * max(dot(n, light), 0.0);
+      vec3 view = vec3(0.0, 0.0, 1.0);
+      float sheen = pow(max(dot(reflect(-light, n), view), 0.0), 42.0) * 0.35;
+      float ao = 0.82 + 0.18 * n.z;                       // fold valleys darken
+      float wool = 0.96 + 0.07 * hash(floor(v_uv * vec2(760.0, 620.0)));
+      vec3 col = face.rgb * diff * ao * wool + sheen * vec3(1.0, 0.85, 0.7);
+      outColor = vec4(col, face.a);
+    }`;
+  const compile = (type, src) => { const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh); return sh; };
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, vs));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { // shader failed: still cloth
+    canvas.replaceWith(Object.assign(document.createElement('div'), { className: 'cloth-static', innerHTML: pageHtml(page, 'stitched') }));
+    return null;
+  }
+  gl.useProgram(prog);
+  const NX = coarse ? 72 : 110; const NY = 64;
+  const verts = []; const idx = [];
+  for (let y = 0; y <= NY; y++) for (let x = 0; x <= NX; x++) verts.push(x / NX, y / NY);
+  for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) {
+    const a = y * (NX + 1) + x; const b = a + 1; const c = a + NX + 1; const d = c + 1;
+    idx.push(a, c, b, b, c, d);
+  }
+  const vbo = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
+  const ibo = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(idx), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, 'a_uv');
+  gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const uTime = gl.getUniformLocation(prog, 'u_time');
+  const uGust = gl.getUniformLocation(prog, 'u_gust');
+  gl.uniform1i(gl.getUniformLocation(prog, 'u_face'), 0);
+  gl.clearColor(0, 0, 0, 0);
+
+  function fit() {
+    const w = wrap.clientWidth || 560;
+    const h = Math.round(w * aspect);
+    canvas.style.height = `${h}px`;
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    face.style.width = `${w}px`; // the live face is laid out at stage width
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    if (liveHtml) canvas.requestPaint?.();
+  }
+  fit();
+  addEventListener('resize', fit);
+  const draw = (t) => {
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.uniform1f(uTime, t); gl.uniform1f(uGust, gust);
+    gl.drawElements(gl.TRIANGLES, idx.length, gl.UNSIGNED_INT, 0);
+  };
+  if (reduce) { draw(1.7); return () => removeEventListener('resize', fit); }
+  const stopLoop = loop((t) => { gust *= 0.986; draw(t); });
+  return () => { stopLoop(); removeEventListener('resize', fit); canvas.onpaint = null; };
+}
+
+// The banner's face drawn on a 2D canvas: the texture for browsers without
+// HTML-in-Canvas, and the first frame before the live face paints. Same
+// cloth, same gilt hem, same words — only the DOM liveness is missing.
+function clothFaceCanvas(page) {
+  const W = 1024; const pad = 92;
+  const tmp = document.createElement('div'); tmp.innerHTML = page.html || '';
+  const paras = [...tmp.querySelectorAll('p')].map((p) => p.textContent.trim()).filter(Boolean);
+  if (!paras.length && tmp.textContent.trim()) paras.push(tmp.textContent.trim());
+  const title = (page.title || '').replace(/[<>&]/g, '');
+  const font = '"IM Fell English", "Iowan Old Style", Georgia, serif';
+  const meas = document.createElement('canvas').getContext('2d');
+  const wrap = (text, size) => {
+    meas.font = `${size}px ${font}`;
+    const lines = []; let line = '';
+    for (const word of text.split(/\s+/)) {
+      const next = line ? `${line} ${word}` : word;
+      if (meas.measureText(next).width > W - pad * 2 && line) { lines.push(line); line = word; } else line = next;
+    }
+    if (line) lines.push(line);
+    return lines;
+  };
+  const titleLines = title ? wrap(title, 54) : [];
+  const body = paras.map((p) => wrap(p, 40));
+  const H = Math.round(pad * 1.5 + titleLines.length * 66 + body.reduce((n, l) => n + l.length * 60 + 26, 0) + pad * 0.9);
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const c = cv.getContext('2d');
+  const bg = c.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#8e1f1f'); bg.addColorStop(0.55, '#741616'); bg.addColorStop(1, '#5e1212');
+  c.fillStyle = bg; c.fillRect(0, 0, W, H);
+  for (let y = 0; y < H; y += 3) { c.fillStyle = 'rgba(0,0,0,.07)'; c.fillRect(0, y, W, 1); }
+  for (let x = 0; x < W; x += 3) { c.fillStyle = 'rgba(255,255,255,.035)'; c.fillRect(x, 0, 1, H); }
+  c.strokeStyle = 'rgba(201,162,83,.75)'; c.lineWidth = 3; c.strokeRect(26, 26, W - 52, H - 52);
+  c.strokeStyle = 'rgba(201,162,83,.4)'; c.lineWidth = 1; c.strokeRect(36, 36, W - 72, H - 72);
+  c.fillStyle = '#f3e2b0'; c.textBaseline = 'top';
+  let y = pad * 0.95;
+  c.font = `54px ${font}`; c.textAlign = 'center';
+  for (const line of titleLines) { c.fillText(line, W / 2, y); y += 66; }
+  if (titleLines.length) y += 18;
+  c.font = `40px ${font}`; c.textAlign = 'left';
+  for (const lines of body) { for (const line of lines) { c.fillText(line, pad, y); y += 60; } y += 26; }
+  return cv;
+}
 
 // The page lies in a vessel; the ink can be read only below the surface.
 function submerge(stage, page, tools, kind) {
