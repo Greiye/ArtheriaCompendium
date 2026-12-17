@@ -237,6 +237,22 @@ input[type=range]{width:100%;accent-color:var(--ink)}
   #hint{display:none}
   #title-hud b{font-size:26px}
 }
+
+#trtok{position:absolute;left:0;top:0;width:34px;height:34px;will-change:transform;pointer-events:none;z-index:2}
+#trtok b{position:absolute;inset:3px;display:grid;place-items:center;border-radius:50%;background:#fffaf0;box-shadow:0 0 0 2px var(--red),0 4px 10px -3px rgba(0,0,0,.5);font:16px/1 sans-serif}
+#trtok i{position:absolute;inset:-8px}
+#trtok i::before{content:"";position:absolute;left:50%;top:0;margin-left:-5px;border:5px solid transparent;border-bottom:8px solid var(--red);border-top:0}
+#trtok.fly b{box-shadow:0 0 0 2px #4a6fa5,0 18px 12px -8px rgba(0,0,0,.35)}
+#trtok.moving b{animation:trbob .45s ease-in-out infinite alternate}
+@keyframes trbob{to{transform:translateY(-2px)}}
+#trhud,#trthud{position:absolute;left:14px;bottom:14px;z-index:4;max-width:min(440px,calc(100% - 28px));padding:9px 12px 10px;border-radius:12px;background:rgba(255,250,238,.96);color:#4b4133;font:400 12.5px/1.45 "Instrument Sans",sans-serif;box-shadow:0 0 0 1px rgba(43,33,24,.12),0 6px 16px -6px rgba(0,0,0,.4)}
+#trthud{bottom:44px;display:flex;align-items:center;gap:10px}
+#trhud b,#trthud b{color:var(--ink);font-weight:600}
+#trhud .row{justify-content:flex-start;gap:6px;margin-top:7px;flex-wrap:wrap}
+.seg.five{grid-template-columns:repeat(5,1fr)}.seg.five button{font-size:11.5px}
+#trdest{flex:1;min-width:0;padding:5px 8px;border-radius:8px;border:1px solid var(--rule);background:#fffaf0;color:var(--ink);font:500 12px "Instrument Sans",sans-serif}
+#trcard #tr-o{margin-top:8px;line-height:1.45}
+.ttrav text{pointer-events:none}
 </style>
 </head>
 <body class="poff tsoff">
@@ -249,11 +265,13 @@ input[type=range]{width:100%;accent-color:var(--ink)}
   <div id="rose" role="button" tabindex="0" aria-label="Compass. Click for north up, drag to turn the view." title="Click: north up. Drag: turn the view."><svg viewBox="-60 -60 120 120" aria-hidden="true"><g id="rose-g"></g><g id="rose-l"></g></svg></div>
   <div id="tip"></div>
   <div id="card" hidden></div>
+  <div id="trhud" hidden><div id="trhud-t"></div><div class="row"><button class="pill on" id="trenter" type="button" hidden></button><button class="pill" id="trpause" type="button" hidden>Pause</button><button class="pill" id="trstop" type="button" hidden>Stop</button><button class="pill" id="trhud-x" type="button" title="Take the traveler off the map">Remove</button></div></div>
 </div>
 <div id="town" hidden>
   <div id="tmain"><svg id="tsvg" role="img" aria-label="Town plan"></svg><canvas id="t3d" hidden aria-label="Town in 3D"></canvas><div id="t3lab" hidden></div>
     <div class="tbar"><button class="pill" id="tfit" type="button">Fit</button><button class="pill" id="t3btn" type="button" title="Switch between the 3D town and the flat plan">2D plan</button><button class="pill" id="tsidebtn" type="button" aria-pressed="false" title="Show or hide the town details">Details</button><button class="pill on" id="tdistb" type="button" aria-pressed="true" title="District colours, gardens and names">Districts</button><button class="pill" id="tclose" type="button">Back to the world &times;</button></div>
     <div class="thint">Drag to move, right-drag or Shift-drag to turn, scroll or pinch to zoom. Hover for details, click a building.</div>
+    <div id="trthud" hidden><span id="trthud-t"></span><button class="pill" id="trleave" type="button">Leave town</button></div>
     <div id="tinner" hidden><div class="ibar"><b id="iname"></b><span class="iseg" id="ifloors"></span><span class="gap"></span><button class="pill" id="iclose" type="button">Back to the town &times;</button></div><div class="ibody"><svg id="isvg" role="img" aria-label="Floor plan"></svg><aside id="iside"></aside></div></div>
   </div>
   <aside id="tside"></aside>
@@ -320,6 +338,17 @@ input[type=range]{width:100%;accent-color:var(--ink)}
         <button type="button" data-layer="markers" aria-pressed="true">Markers</button><button type="button" data-layer="armies" aria-pressed="false">Armies</button><button type="button" data-layer="trees" aria-pressed="true">Trees</button><button type="button" data-layer="grid" aria-pressed="false">Hex grid</button><button type="button" data-layer="terrace" aria-pressed="false">Terraced</button>
       </div>
       <div id="legend" aria-label="Legend"></div>
+    </section>
+
+    <section class="card" id="trcard">
+      <div class="row"><span class="eyebrow">Traveler</span><button class="pill on" id="trstart" type="button">Start here</button></div>
+      <div class="seg five" id="trtypes"><button type="button" data-t="walker" class="on">Walker</button><button type="button" data-t="group">Group</button><button type="button" data-t="horse">Horse</button><button type="button" data-t="caravan">Caravan</button><button type="button" data-t="skyship">Skyship</button></div>
+      <label class="slider">Pace <input type="range" id="trpace" min="0" max="6" step="1" value="3" title="In-world hours that pass each second while moving"><output id="trpace-o"></output></label>
+      <div class="toggles" id="trtoggles"><button type="button" data-o="costs" aria-pressed="true" title="Moving advances the date and time; off: movement is only visual">Costs time</button><button type="button" data-o="fog" aria-pressed="false">Fog of war</button><button type="button" data-o="trail" aria-pressed="true">Trail</button><button type="button" data-o="follow" aria-pressed="true">Follow</button><button type="button" data-o="enter" aria-pressed="true">Enter towns on arrival</button></div>
+      <div class="row" style="margin-top:9px;gap:6px"><select id="trdest" aria-label="Destination town"></select><button class="pill" id="trgo" type="button" title="Travel there along the roads and trails">By road &#8674;</button></div>
+      <p class="small" id="tr-o"></p>
+      <p class="note">WASD or arrows to move, Space to pause, Enter to go into a town you stand by; click the map to walk there. Water and land above <span id="trlim"></span> block the way; the Skyship flies over both. Inside a town, walk off the edge of the plan to leave.</p>
+      <div class="row" style="justify-content:flex-start;margin-top:6px"><button class="pill" id="trreset" type="button">Clear fog, trail &amp; tally</button></div>
     </section>
 
     <section class="card">
@@ -753,7 +782,11 @@ if (typeof module !== 'undefined') module.exports = World;
     vec3 fogCol(vec2 ll){ vec2 dr = vec2(uTime * 0.0025, uTime * 0.0008) * uClouds; float n = fbm(ll * vec2(7.0, 10.0) + dr); float m = fbm(ll * vec2(19.0, 26.0) + 3.1 + dr * 1.7);
       return mix(vec3(0.905, 0.885, 0.845), vec3(0.74, 0.735, 0.72), smoothstep(0.35, 0.8, n * 0.75 + m * 0.35)); }
   `;
+  const fogCv = document.createElement('canvas'); fogCv.width = 1024; fogCv.height = Math.round(1024 * MAPH / MAPW);
+  const trlCv = document.createElement('canvas'); trlCv.width = 2048; trlCv.height = Math.round(2048 * MAPH / MAPW);
+  const fogTex = new THREE.CanvasTexture(fogCv), trlTex = new THREE.CanvasTexture(trlCv); fogTex.flipY = trlTex.flipY = false;
   const uniforms = {
+    uTrv: { value: fogTex }, uTrl: { value: trlTex }, uTrvOn: { value: 0 }, uTrlOn: { value: 0 },
     uBox: { value: box }, uView: { value: new THREE.Vector2() }, uT: { value: 0 }, uR: { value: R }, uDisp: { value: 18 },
     uH: { value: hTex }, uBase: { value: baseTex }, uDet: { value: detTex }, uDetRect: { value: new THREE.Vector4(0, 0, 1, 1) }, uDetOn: { value: 0 },
     uMode: { value: 1 }, uGrid: { value: 0 }, uTerr: { value: 0 }, uHexR: { value: HR }, uMapPx: { value: new THREE.Vector2(MAPW, MAPH) },
@@ -791,7 +824,7 @@ if (typeof module !== 'undefined') module.exports = World;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
       }`,
     fragmentShader: GLSL_COMMON + terrH + `
-      uniform sampler2D uBase, uDet, uLights, uKnown; uniform vec4 uDetRect; uniform float uDetOn, uMode, uGrid, uHexR;
+      uniform sampler2D uBase, uDet, uLights, uKnown, uTrv, uTrl; uniform float uTrvOn, uTrlOn; uniform vec4 uDetRect; uniform float uDetOn, uMode, uGrid, uHexR;
       uniform vec2 uMapPx; uniform vec3 uSun; uniform vec3 uElev[12];
       varying vec2 vUv; varying vec3 vW; varying vec2 vLL; varying float vH;
       float hexEdge(vec2 p){
@@ -857,6 +890,8 @@ if (typeof module !== 'undefined') module.exports = World;
           }
         }
         if (uGrid > 0.5) { vec2 pp = vUv * uMapPx; float e = hexEdge(pp); float w = fwidth(pp.x) * 0.9; col = mix(col, col * 0.62, (1.0 - smoothstep(0.0, w + 0.25, e)) * 0.7); }
+        if (uTrlOn > 0.5) col = mix(col, vec3(0.66, 0.2, 0.16), texture2D(uTrl, vUv).r * 0.9);
+        if (uTrvOn > 0.5) { float rv = texture2D(uTrv, vUv).r + (fbm(vLL * vec2(180.0, 220.0)) - 0.5) * 0.3; col = mix(col, fogCol(vLL) * (0.7 + 0.25 * max(dot(n, normalize(uSun)), 0.0)), (1.0 - smoothstep(0.3, 0.75, rv)) * 0.94); }
         // the edge of the known world dissolves into fog
         vec2 px = vUv * uMapPx; float ed = min(min(px.x, uMapPx.x - px.x), min(px.y, uMapPx.y - px.y));
         float kn = texture2D(uKnown, vUv).r + (fbm(vLL * vec2(260.0, 320.0)) - 0.5) * 0.35;
@@ -1159,7 +1194,7 @@ if (typeof module !== 'undefined') module.exports = World;
     for (const L of labels) {
       const want = (L.kind === 'town' ? LAYERS.towns && !PINS.has('b' + L.id) : L.kind === 'army' ? LAYERS.armies : LAYERS.markers) && (L.tier === 0 ? zoom < 2.6 : L.tier === 1 ? zoom < 0.55 : zoom < 0.16);
       let vis = false;
-      if (want) {
+      if (want && !fogHides(L.x, L.y)) {
         const ll = T.lonlat(L.x, L.y), front = morphCPU(ll[0], ll[1], hnAt(L.x, L.y), P3);
         if (t < 0.5 || front > 0.15) {
           P3.project(cam); const sx = (P3.x * 0.5 + 0.5) * vw, sy = (-P3.y * 0.5 + 0.5) * vh;
@@ -1205,10 +1240,10 @@ if (typeof module !== 'undefined') module.exports = World;
     for (const [a, b] of [['d', 'dT'], ['lon', 'lonT'], ['lat', 'latT']]) {
       const diff = view[b] - view[a]; if (Math.abs(diff) > (a === 'd' ? view.d * 1e-4 : 1e-6)) { view[a] += diff * (a === 'd' ? 1 - Math.exp(-dt * 3.2) : k); moving = true; } else view[a] = view[b];
     }
-    weatherTick(dt);
+    weatherTick(dt); travTick(Math.min(0.25, rawDt / 1000));
     if (animating() && !document.hidden && now - lastAnim > animGap) { uniforms.uTime.value += (now - lastAnim) / 1000; lastAnim = now; dirty = true; if (spin && LOOK.night) { tod = (tod + dt * 0.4) % 24; setTod(); } }
     if (moving || dirty || interacting) {
-      const r0 = performance.now(); updateCamera(); renderer.render(scene, cam); placeLabels(); updateRose(); dirty = false;
+      const r0 = performance.now(); updateCamera(); renderer.render(scene, cam); placeLabels(); placeTrav(); updateRose(); dirty = false;
       renderMs = renderMs * 0.9 + (performance.now() - r0) * 0.1; animGap = clamp(renderMs * 4, QL[qLevel].gap, 250); autoQuality(rawDt, now);      // animation never takes more than about a quarter of the time
       // dynamic render resolution: drop to 1x while frames run long, go back up when still
       if (moving || interacting) { if (dt > 0.03) slowFrames++; else slowFrames = Math.max(0, slowFrames - 1); if (slowFrames > 8 && quality > 1) { quality = 1; resize(); slowFrames = 0; } }
@@ -1823,6 +1858,10 @@ if (typeof module !== 'undefined') module.exports = World;
       const az = T.toAz(b[2], b[3]), L = { id, burg: b[0], name: b[1], kind: b[5] ? 'Capital' : b[7] ? 'Port' : F.population > 20000 ? 'City' : 'Town', ax: az[0], ay: az[1] };
       LOCS.set(id, L); upsertPin(L); persistLoc(id); showTown(b); };
     }
+    if (TRV.on && !TRV.inTown) {
+      const w = el('button', 'pill', 'Walk here', acts); w.type = 'button'; w.onclick = () => { card.hidden = true; goTo(b[2], b[3], false, b); };
+      const rd = el('button', 'pill', 'By road \u21e2', acts); rd.type = 'button'; rd.onclick = () => { card.hidden = true; goTo(b[2], b[3], true, b); };
+    }
     card.hidden = false;
   }
   function showMarker(m) {
@@ -1844,6 +1883,7 @@ if (typeof module !== 'undefined') module.exports = World;
     let mk = null, md = near * near; for (const k of D.markers) { const d = (k[3] - m[0]) ** 2 + (k[4] - m[1]) ** 2; if (d < md) { md = d; mk = k; } }
     if (mk) { showMarker(mk); return; }
     card.hidden = true;
+    if (TRV.on && !TRV.inTown) { goTo(m[0], m[1], false, null); return; }
     if (mode === 'diplomacy' || mode === 'states') { const c = T.nearest(m[0], m[1]); if (D.cells.h[c] >= 20 && D.cells.s[c]) selectFaction(D.cells.s[c], false); }
   }
 
@@ -2325,6 +2365,7 @@ if (typeof module !== 'undefined') module.exports = World;
     const pg = sv('g', { class: 'tpins' }, tsvg);
     for (const S of sitesFor(curTown[0])) { const B = G.bl[S.bi]; const x = B ? B.x : S.x, y = B ? B.y : S.y; const g = sv('g', { transform: `translate(${x.toFixed(1)} ${y.toFixed(1)})` }, pg); sv('path', { d: 'M0 0L-5 -10A6 6 0 1 1 5 -10Z', fill: '#a8322a', stroke: '#fff6e0', 'stroke-width': 1 }, g); const t = sv('text', { x: 0, y: -18 }, g); t.textContent = S.name; }
     if (tsel >= 0 && G.bl[tsel]) sv('path', { d: pd(G.bl[tsel].P, true), fill: 'none', stroke: '#a8322a', 'stroke-width': 2, class: 'tsel' }, tsvg);
+    drawTravTown();
     // north arrow and scale
     const k = tv.w / 900, na = sv('g', { class: 'tnorth', transform: `translate(${(tv.x + tv.w - 40 * k).toFixed(1)} ${(tv.y + 50 * k).toFixed(1)}) scale(${k.toFixed(3)})` }, tsvg);
     sv('path', { d: 'M0 -22L7 8L0 3L-7 8Z', fill: '#a8322a', stroke: '#2b2118', 'stroke-width': 1 }, na); const nt = sv('text', { x: 0, y: 24 }, na); nt.textContent = 'N';
@@ -2532,7 +2573,7 @@ if (typeof module !== 'undefined') module.exports = World;
       if (pts.size === 2) { const [a, c] = [...pts.values()], d = Math.hypot(a[0] - c[0], a[1] - c[1]); if (pinch) zoomAt(pinch / d, (a[0] + c[0]) / 2, (a[1] + c[1]) / 2); pinch = d; moved += 10; return; }
       moved += Math.abs(dx) + Math.abs(dy); const r = tsvg.getBoundingClientRect(); tv.x -= dx / r.width * tv.w; tv.y -= dy / r.height * tv.h; setVB(); ttip.classList.remove('on');
     });
-    const up = (e) => { const was = pts.has(e.pointerId); pts.delete(e.pointerId); if (pts.size < 2) pinch = 0; if (was && moved < 5 && e.type === 'pointerup') { const t = document.elementFromPoint(e.clientX, e.clientY), hit = t && t.closest && t.closest('[data-i]'); tsel = hit ? +hit.dataset.i : -1; if (tsel >= 0) setTside(true); drawTown(); townSide(); } if (moved >= 5) drawTown(); };
+    const up = (e) => { const was = pts.has(e.pointerId); pts.delete(e.pointerId); if (pts.size < 2) pinch = 0; if (was && moved < 5 && e.type === 'pointerup') { const t = document.elementFromPoint(e.clientX, e.clientY), hit = t && t.closest && t.closest('[data-i]'); if (!hit && TRV.inTown && curTown && TRV.inTown[0] === curTown[0]) { const w = toW(e.clientX, e.clientY); townGoTo(w[0], w[1]); return; } tsel = hit ? +hit.dataset.i : -1; if (tsel >= 0) setTside(true); drawTown(); townSide(); } if (moved >= 5) drawTown(); };
     tsvg.addEventListener('pointerup', up); tsvg.addEventListener('pointercancel', up); tsvg.addEventListener('pointerleave', () => ttip.classList.remove('on'));
     $('#tfit').addEventListener('click', () => { fitTown(); drawTown(); if (TOWNOPT.mode3d) { fit3(); requestAnimationFrame(frame3); } });
     $('#tdistb').addEventListener('click', () => { TOWNOPT.districts = !TOWNOPT.districts; $('#tdistb').classList.toggle('on', TOWNOPT.districts); $('#tdistb').setAttribute('aria-pressed', String(TOWNOPT.districts)); drawTown(); if (TOWNOPT.mode3d) show3(true); });
@@ -2718,7 +2759,7 @@ if (typeof module !== 'undefined') module.exports = World;
   }
   function show3(on) {
     TOWNOPT.mode3d = on; t3c.hidden = t3lab.hidden = !on; $('#t3btn').textContent = on ? '2D plan' : '3D';
-    if (on && curG) { build3(curG); R3.dirty = true; requestAnimationFrame(frame3); }
+    if (on && curG) { build3(curG); R3.dirty = true; requestAnimationFrame(frame3); placeTravTown(); }
   }
   // what is under the pointer
   function pick3(cx, cy) {
@@ -2740,7 +2781,7 @@ if (typeof module !== 'undefined') module.exports = World;
       else { const k = cam3.d / t3c.clientHeight * 0.85, k2 = k / Math.max(0.5, Math.sin(cam3.pitch)), cy = Math.cos(cam3.yaw), sy = Math.sin(cam3.yaw); cam3.x += -cy * dx * k - sy * dy * k2; cam3.z += sy * dx * k - cy * dy * k2; }
       R3.dirty = true; requestAnimationFrame(frame3);
     });
-    const up = (e) => { const was = pts.has(e.pointerId); pts.delete(e.pointerId); if (pts.size < 2) pinch = 0; if (was && moved < 5 && e.type === 'pointerup') { const h = pick3(e.clientX, e.clientY); tsel = h && h.bi >= 0 ? h.bi : -1; if (tsel >= 0) setTside(true); townSide(); drawTown(); R3.dirty = true; requestAnimationFrame(frame3); } };
+    const up = (e) => { const was = pts.has(e.pointerId); pts.delete(e.pointerId); if (pts.size < 2) pinch = 0; if (was && moved < 5 && e.type === 'pointerup') { const h = pick3(e.clientX, e.clientY); if (h && h.bi < 0 && TRV.inTown && curTown && TRV.inTown[0] === curTown[0]) { townGoTo(h.x, h.y); return; } tsel = h && h.bi >= 0 ? h.bi : -1; if (tsel >= 0) setTside(true); townSide(); drawTown(); R3.dirty = true; requestAnimationFrame(frame3); } };
     t3c.addEventListener('pointerup', up); t3c.addEventListener('pointercancel', up); t3c.addEventListener('pointerleave', () => { ttip.classList.remove('on'); if (hov3 >= 0) { hov3 = -1; R3.dirty = true; requestAnimationFrame(frame3); } });
     addEventListener('keydown', (e) => { if (townEl.hidden || !TOWNOPT.mode3d || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || !tinner.hidden) return; if (e.key === 'q' || e.key === 'Q') cam3.yaw += 0.12; else if (e.key === 'e' || e.key === 'E') cam3.yaw -= 0.12; else return; R3.dirty = true; requestAnimationFrame(frame3); });
   }
@@ -2937,6 +2978,406 @@ if (typeof module !== 'undefined') module.exports = World;
   function setSheet(open) { panel.classList.toggle('open', open); handle.setAttribute('aria-expanded', String(open)); }
   handle.addEventListener('click', () => setSheet(!panel.classList.contains('open')));
 
+  // ---------------------------------------------------------------- traveler: a party you steer over the map and on into its towns
+  // Ground types share one height limit: water and peaks above it block, rough land and slopes slow, trails and roads speed up.
+  // Speeds are true miles an hour; the Pace slider sets how many in-world hours pass per real second.
+  const TTYPES = {
+    walker: { name: 'Walker', icon: '🚶', mph: 3, sight: 40, mps: 1.4 },
+    group: { name: 'Group', icon: '👥', mph: 2.5, sight: 40, mps: 1.2 },
+    horse: { name: 'Horse', icon: '🐎', mph: 5, sight: 45, mps: 2.6 },
+    caravan: { name: 'Caravan', icon: '🐫', mph: 2, sight: 40, mps: 1.0 },
+    skyship: { name: 'Skyship', icon: '🎈', mph: 18, sight: 120, mps: 7, fly: true }
+  };
+  const H_LIMIT = 75, ROAD_K = [1, 1.3, 1.6], PACES = [1, 2, 3, 6, 12, 24, 48], TOWN_X = 12;     // TOWN_X: town walking runs 12x real time
+  const TRV = { on: false, type: 'walker', x: 0, y: 0, hd: 0, path: null, pi: 0, auto: false, dest: null, paused: false, hours: 0, miles: 0, costs: true, fog: false, trail: true, follow: true, enter: true, scale: 6,
+    inTown: null, tx: 0, ty: 0, thd: 0, tpath: null, tpi: 0, mph: 0, tier: 0, msg: '', msgT: 0, lastRv: null, lastTr: null };
+  const tyOf = () => TTYPES[TRV.type];
+  // roads rasterised onto the height grid: 1 trail, 2 road
+  const roadG = new Uint8Array(T.W * T.H);
+  for (const r of D.routes) {
+    const tier = r[0] === 'roads' ? 2 : r[0] === 'trails' ? 1 : 0; if (!tier) continue;
+    for (let i = 1; i < r[1].length; i++) {
+      const [ax, ay] = r[1][i - 1], [bx, by] = r[1][i], n = Math.ceil(Math.hypot(bx - ax, by - ay) / (T.CELL * 0.5)) + 1;
+      for (let k = 0; k <= n; k++) { const gi = Math.round((ax + (bx - ax) * k / n) / T.CELL), gj = Math.round((ay + (by - ay) * k / n) / T.CELL); if (gi >= 0 && gj >= 0 && gi < T.W && gj < T.H) { const q = gj * T.W + gi; if (roadG[q] < tier) roadG[q] = tier; } }
+    }
+  }
+  function roadAt(x, y) {
+    const gi = Math.round(x / T.CELL), gj = Math.round(y / T.CELL); let best = 0;
+    for (let j = gj - 1; j <= gj + 1; j++) for (let i = gi - 1; i <= gi + 1; i++) if (i >= 0 && j >= 0 && i < T.W && j < T.H && roadG[j * T.W + i] > best) best = roadG[j * T.W + i];
+    return best;
+  }
+  const inMap = (x, y) => x > 1 && y > 1 && x < MAPW - 1 && y < MAPH - 1;
+  function blockWhy(x, y, ty) {
+    if (!inMap(x, y)) return 'the edge of the map'; if (ty.fly) return '';
+    const h = T.elev(x, y); return h < 20 ? 'water' : h > H_LIMIT ? 'peaks too high to cross' : '';
+  }
+  function paceAt(x, y, dx, dy, ty) {                // multiplier on the type's speed
+    if (ty.fly) return 1;
+    const tier = roadAt(x, y), terrain = tier ? 1 : (BIOME_PACE[D.cells.b[T.nearest(x, y)]] || 0.7);
+    const e = 1.5, g = (T.feet(T.elev(x + dx * e, y + dy * e)) - T.feet(T.elev(x - dx * e, y - dy * e))) / (2 * e * D.mi);      // feet per mile along the heading
+    return terrain * ROAD_K[tier] / (1 + Math.max(0, g) / 250 + Math.max(0, -g) / 900);
+  }
+  function snapWalk(x, y, ty) {                      // the nearest point the traveler may stand on
+    if (!blockWhy(x, y, ty)) return [x, y];
+    for (let r = 1; r < 80; r += 1) for (let a = 0; a < 16; a++) { const px = x + Math.cos(a / 16 * Math.PI * 2) * r, py = y + Math.sin(a / 16 * Math.PI * 2) * r; if (!blockWhy(px, py, ty)) return [px, py]; }
+    return null;
+  }
+  // ---- path finding on a coarse grid (every second height node, 4 map px)
+  let PG = null;
+  function pgrid() {
+    if (PG) return PG;
+    const CW = Math.floor((T.W - 1) / 2) + 1, CH = Math.floor((T.H - 1) / 2) + 1, N = CW * CH, S = T.CELL * 2;
+    const walk = new Uint8Array(N), pace = new Float32Array(N), ft = new Float32Array(N), road = new Uint8Array(N);
+    for (let j = 0; j < CH; j++) for (let i = 0; i < CW; i++) {
+      const k = j * CW + i, x = i * S, y = j * S, h = T.grid[(j * 2) * T.W + i * 2];
+      walk[k] = h >= 20 && h <= H_LIMIT && inMap(x, y) ? 1 : 0; ft[k] = T.feet(h); road[k] = roadAt(x, y);
+      pace[k] = walk[k] ? (BIOME_PACE[D.cells.b[T.nearest(x, y)]] || 0.7) : 0;
+    }
+    return (PG = { CW, CH, N, S, walk, pace, ft, road });
+  }
+  function findPath(ax, ay, bx, by, roadsFirst) {
+    const P = pgrid(), { CW, CH, N, S } = P, node = (x, y) => clamp(Math.round(y / S), 0, CH - 1) * CW + clamp(Math.round(x / S), 0, CW - 1);
+    const near = (k) => { if (P.walk[k]) return k; const ci = k % CW, cj = (k - ci) / CW; for (let r = 1; r < 8; r++) for (let j = cj - r; j <= cj + r; j++) for (let i = ci - r; i <= ci + r; i++) if (i >= 0 && j >= 0 && i < CW && j < CH && P.walk[j * CW + i]) return j * CW + i; return -1; };
+    const s = near(node(ax, ay)), g = near(node(bx, by)); if (s < 0 || g < 0) return null;
+    const gs = new Float32Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1), done = new Uint8Array(N), gi = g % CW, gj = (g - gi) / CW, stepMi = S * D.mi;
+    const hf = [], hk = [];                          // binary heap of (f, node)
+    const push = (f, k) => { hf.push(f); hk.push(k); let i = hf.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (hf[p] <= hf[i]) break; [hf[p], hf[i]] = [hf[i], hf[p]]; [hk[p], hk[i]] = [hk[i], hk[p]]; i = p; } };
+    const pop = () => { const k = hk[0], lf = hf.pop(), lk = hk.pop(); if (hf.length) { hf[0] = lf; hk[0] = lk; let i = 0; for (;;) { const a = 2 * i + 1, b = a + 1; let m = i; if (a < hf.length && hf[a] < hf[m]) m = a; if (b < hf.length && hf[b] < hf[m]) m = b; if (m === i) break; [hf[m], hf[i]] = [hf[i], hf[m]]; [hk[m], hk[i]] = [hk[i], hk[m]]; i = m; } } return k; };
+    const H = (k) => { const i = k % CW, j = (k - i) / CW; return Math.hypot(i - gi, j - gj) * stepMi / ROAD_K[2]; };
+    gs[s] = 0; push(H(s), s);
+    const NB = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]];
+    while (hf.length) {
+      const u = pop(); if (u === g) break; if (done[u]) continue; done[u] = 1;
+      const ui = u % CW, uj = (u - ui) / CW;
+      for (const [di, dj, dl] of NB) {
+        const vi = ui + di, vj = uj + dj; if (vi < 0 || vj < 0 || vi >= CW || vj >= CH) continue;
+        const v = vj * CW + vi; if (!P.walk[v] || done[v]) continue;
+        const mi = dl * stepMi, up = (P.ft[v] - P.ft[u]) / mi, onRoad = P.road[u] && P.road[v] ? Math.min(P.road[u], P.road[v]) : 0;
+        const sp = (onRoad ? ROAD_K[onRoad] : P.pace[v] / (roadsFirst ? 6 : 1)) / (1 + Math.max(0, up) / 250 + Math.max(0, -up) / 900);
+        const nd = gs[u] + mi / sp;
+        if (nd < gs[v]) { gs[v] = nd; prev[v] = u; push(nd + H(v), v); }
+      }
+    }
+    if (!Number.isFinite(gs[g])) return null;
+    let pts = []; for (let k = g; k >= 0; k = prev[k]) { const i = k % CW; pts.unshift([i * S, (k - i) / CW * S]); }
+    pts[0] = [ax, ay]; if (!blockWhy(bx, by, tyOf())) pts.push([bx, by]);
+    for (let it = 0; it < 2 && pts.length > 2; it++) { const o = [pts[0]]; for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1]; if (i) o.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25]); if (i < pts.length - 2) o.push([a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]); } o.push(pts[pts.length - 1]); pts = o; }
+    return pts;
+  }
+  // ---- fog of war and the trail: two masks the map shader reads
+  const PV = new THREE.Vector3();
+  function projMap(x, y) { const ll = T.lonlat(x, y), front = morphCPU(ll[0], ll[1], hnAt(x, y), PV); PV.project(cam); return [(PV.x * 0.5 + 0.5) * vw, (-PV.y * 0.5 + 0.5) * vh, front, PV.z]; }
+  let ovDirty = false, ovLast = 0;
+  const FMW = Math.ceil(MAPW / 2), FMH = Math.ceil(MAPH / 2), fogSeen = new Uint8Array(FMW * FMH);
+  const fogHides = (x, y) => TRV.fog && !fogSeen[clamp(Math.floor(y / 2), 0, FMH - 1) * FMW + clamp(Math.floor(x / 2), 0, FMW - 1)];
+  function revealAt(x, y) {
+    { const rr = tyOf().sight / D.mi * 0.8 / 2, ci = x / 2, cj = y / 2; for (let j = Math.max(0, Math.floor(cj - rr)); j <= Math.min(FMH - 1, Math.ceil(cj + rr)); j++) for (let i = Math.max(0, Math.floor(ci - rr)); i <= Math.min(FMW - 1, Math.ceil(ci + rr)); i++) if ((i - ci) ** 2 + (j - cj) ** 2 <= rr * rr) fogSeen[j * FMW + i] = 1; }
+    const c = fogCv.getContext('2d'), k = fogCv.width / MAPW, r = Math.max(2, tyOf().sight / D.mi) * k, g = c.createRadialGradient(x * k, y * k, 0, x * k, y * k, r);
+    g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.6, 'rgba(255,255,255,.9)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = g; c.beginPath(); c.arc(x * k, y * k, r, 0, 7); c.fill(); ovDirty = true;
+  }
+  function trailTo(x, y) {
+    const c = trlCv.getContext('2d'), k = trlCv.width / MAPW, a = TRV.lastTr;
+    if (a) { c.strokeStyle = '#fff'; c.lineWidth = 1.6; c.lineCap = 'round'; c.beginPath(); c.moveTo(a[0] * k, a[1] * k); c.lineTo(x * k, y * k); c.stroke(); ovDirty = true; }
+    TRV.lastTr = [x, y];
+  }
+  function clearOverlays() {
+    for (const cv of [fogCv, trlCv]) { const c = cv.getContext('2d'); c.fillStyle = '#000'; c.fillRect(0, 0, cv.width, cv.height); }
+    fogSeen.fill(0);
+    TRV.lastTr = null; TRV.lastRv = null; if (TRV.on) { revealAt(TRV.x, TRV.y); trailTo(TRV.x, TRV.y); } ovDirty = true;
+  }
+  clearOverlays();
+  // ---- the clock
+  let wxLast = 0;
+  function spend(hours) {
+    TRV.hours += hours; if (!TRV.costs) return;
+    tod += hours; while (tod >= 24) { tod -= 24; setDay(wDay + 1); }
+    setTod(); if (performance.now() - wxLast > 400) { wxLast = performance.now(); updateWeather(); }
+  }
+  const fmtH = (h) => { const d = Math.floor(h / 24), hh = Math.floor(h % 24), m = Math.floor((h * 60) % 60); return (d ? d + ' d ' : '') + (d || hh ? hh + ' h' : m + ' min'); };
+  const clockTxt = () => { const h = Math.floor(tod), m = Math.floor((tod - h) * 60); return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ', ' + dateTxt(); };
+  const say = (t) => { TRV.msg = t; TRV.msgT = performance.now(); };
+  // ---- the token on the world map
+  const tokEl = document.createElement('div'); tokEl.id = 'trtok'; tokEl.innerHTML = '<i></i><b></b>'; tokEl.style.display = 'none'; labelsEl.appendChild(tokEl);
+  function placeTrav() {
+    if (!TRV.on || TRV.inTown || uniforms.uT.value > 0.6) { tokEl.style.display = 'none'; return; }
+    const p = projMap(TRV.x, TRV.y); if (p[3] > 1 || (uniforms.uT.value > 0.5 && p[2] < 0.1)) { tokEl.style.display = 'none'; return; }
+    tokEl.style.display = ''; tokEl.style.transform = `translate(${(p[0] - 17).toFixed(1)}px,${(p[1] - 17 - (tyOf().fly ? 14 : 0)).toFixed(1)}px)`;
+    const q = projMap(TRV.x + Math.cos(TRV.hd) * 3, TRV.y + Math.sin(TRV.hd) * 3);
+    tokEl.firstChild.style.transform = `rotate(${Math.atan2(q[0] - p[0], -(q[1] - p[1]))}rad)`; tokEl.classList.toggle('fly', !!tyOf().fly); tokEl.classList.toggle('moving', TRV.mph > 0);
+  }
+  // ---- input
+  const KEYS = new Set(), KMAP = { w: 'u', arrowup: 'u', s: 'd', arrowdown: 'd', a: 'l', arrowleft: 'l', d: 'r', arrowright: 'r' };
+  const typing = () => /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+  addEventListener('keydown', (e) => {
+    if (!TRV.on || typing() || e.ctrlKey || e.metaKey || e.altKey) return;
+    const inT = !!TRV.inTown && !townEl.hidden && tinner.hidden; if (!townEl.hidden && !inT) return;
+    const k = KMAP[e.key.toLowerCase()];
+    if (k) { KEYS.add(k); if (TRV.path || TRV.tpath) stopRoute(); TRV.paused = false; e.preventDefault(); e.stopPropagation(); return; }
+    if (document.activeElement.tagName === 'BUTTON') return;
+    if (e.key === 'Enter' && !inT) { const b = nearTown(); if (b) { enterTown(b); e.preventDefault(); e.stopPropagation(); } }
+    else if (e.key === ' ') { TRV.paused = !TRV.paused; syncTrav(); e.preventDefault(); e.stopPropagation(); }
+  }, true);
+  addEventListener('keyup', (e) => { const k = KMAP[(e.key || '').toLowerCase()]; if (k) KEYS.delete(k); }, true);
+  addEventListener('blur', () => KEYS.clear());
+  function keyDir() { const sx = (KEYS.has('r') ? 1 : 0) - (KEYS.has('l') ? 1 : 0), sy = (KEYS.has('d') ? 1 : 0) - (KEYS.has('u') ? 1 : 0); return sx || sy ? [sx, sy] : null; }
+  function screenToMap(sx, sy) {                     // a screen direction as a map direction at the token, through tilt, turn and globe
+    const p = projMap(TRV.x, TRV.y), a = projMap(TRV.x + 2, TRV.y), b = projMap(TRV.x, TRV.y + 2);
+    const ax = a[0] - p[0], ay = a[1] - p[1], bx = b[0] - p[0], by = b[1] - p[1], det = ax * by - bx * ay;
+    if (Math.abs(det) < 1e-6) return [sx, sy];
+    const mx = (sx * by - bx * sy) / det, my = (ax * sy - ay * sx) / det, l = Math.hypot(mx, my) || 1; return [mx / l, my / l];
+  }
+  function nearTown() { let bt = null, bd = 5 * 5; for (const b of D.burgs) { const d = (b[2] - TRV.x) ** 2 + (b[3] - TRV.y) ** 2; if (d < bd) { bd = d; bt = b; } } return bt; }
+  // ---- moving
+  function stopRoute() { TRV.path = TRV.tpath = null; TRV.auto = false; TRV.dest = null; if (RT.length) setRoute([]); drawTravTown(); syncTrav(); }
+  function goTo(x, y, auto, b) {
+    const ty = tyOf(); if (!TRV.on) return false;
+    let pts;
+    if (ty.fly) pts = [[TRV.x, TRV.y], [x, y]];
+    else { const d = snapWalk(x, y, ty); pts = d && findPath(TRV.x, TRV.y, d[0], d[1], auto); if (!pts) { say('No way there over land' + (b ? ' to ' + burgName(b[0]) : '') + '.'); syncTrav(); return false; } }
+    TRV.path = pts; TRV.pi = 1; TRV.auto = !!auto; TRV.dest = b || null; TRV.paused = false; KEYS.clear();
+    setRoute(pts); say(b ? (auto ? 'By road to ' : 'Heading to ') + burgName(b[0]) + '.' : ''); syncTrav(); return true;
+  }
+  function moveWorld(dt) {
+    const ty = tyOf(); let dir = null, kd = keyDir();
+    if (kd) dir = screenToMap(kd[0], kd[1]);
+    else if (TRV.path) { const t = TRV.path[TRV.pi], dx = t[0] - TRV.x, dy = t[1] - TRV.y, l = Math.hypot(dx, dy); dir = l > 1e-6 ? [dx / l, dy / l] : [Math.cos(TRV.hd), Math.sin(TRV.hd)]; }
+    if (!dir) { TRV.mph = 0; return; }
+    const pace = paceAt(TRV.x, TRV.y, dir[0], dir[1], ty), mph = ty.mph * pace, hours = dt * TRV.scale;
+    let budget = mph * hours / D.mi, moved = 0;                // map px this frame
+    TRV.tier = ty.fly ? 0 : roadAt(TRV.x, TRV.y); TRV.hd = Math.atan2(dir[1], dir[0]);
+    if (kd) {
+      let nx = TRV.x + dir[0] * budget, ny = TRV.y + dir[1] * budget, why = blockWhy(nx, ny, ty);
+      if (why) { if (!blockWhy(nx, TRV.y, ty)) ny = TRV.y; else if (!blockWhy(TRV.x, ny, ty)) nx = TRV.x; else { nx = TRV.x; ny = TRV.y; say('Blocked by ' + why + '.'); } }
+      moved = Math.hypot(nx - TRV.x, ny - TRV.y); TRV.x = nx; TRV.y = ny;
+    } else {
+      while (budget > 0 && TRV.path) {
+        const t = TRV.path[TRV.pi], dx = t[0] - TRV.x, dy = t[1] - TRV.y, l = Math.hypot(dx, dy);
+        if (l <= budget) { TRV.x = t[0]; TRV.y = t[1]; budget -= l; moved += l; if (++TRV.pi >= TRV.path.length) arrive(); }
+        else { TRV.x += dx / l * budget; TRV.y += dy / l * budget; moved += budget; budget = 0; }
+      }
+    }
+    TRV.mph = moved > 0 ? mph : 0;
+    if (moved > 0) {
+      TRV.miles += moved * D.mi; spend(moved * D.mi / mph);
+      const rv = TRV.lastRv; if (!rv || Math.hypot(rv[0] - TRV.x, rv[1] - TRV.y) > 1) { revealAt(TRV.x, TRV.y); TRV.lastRv = [TRV.x, TRV.y]; }
+      const tr = TRV.lastTr; if (!tr || Math.hypot(tr[0] - TRV.x, tr[1] - TRV.y) > 0.8) trailTo(TRV.x, TRV.y);
+      if (TRV.follow) { const p = projMap(TRV.x, TRV.y); if (p[0] < vw * 0.3 || p[0] > vw * 0.7 || p[1] < vh * 0.3 || p[1] > vh * 0.7) { const ll = T.lonlat(TRV.x, TRV.y); view.lonT = ll[0]; view.latT = ll[1]; } }
+      dirty = true;
+    }
+  }
+  function arrive() {
+    const b = TRV.dest, auto = TRV.auto; TRV.path = null; TRV.auto = false; TRV.dest = null; setRoute([]);
+    if (b) { say('Arrived at ' + burgName(b[0]) + '.'); if (TRV.enter) enterTown(b); } else say('Arrived.');
+    void auto; syncTrav();
+  }
+  function travTick(dt) {
+    if (!TRV.on) return;
+    if (TRV.inTown && (townEl.hidden || !curTown || curTown[0] !== TRV.inTown[0])) leaveTown(true);
+    if (!TRV.paused) { if (TRV.inTown) { if (tinner.hidden) moveTown(dt); } else moveWorld(dt); }
+    else TRV.mph = 0;
+    const now = performance.now();
+    if (ovDirty && now - ovLast > 160) { ovDirty = false; ovLast = now; fogTex.needsUpdate = trlTex.needsUpdate = true; dirty = true; }
+    if (now - hudLast > 200) { hudLast = now; syncTrav(); }
+  }
+  // ---- in town: the plan in metres, obstacles rasterised from buildings, walls and water; streets, gates and piers open them again
+  let TG = null;
+  function townGrid(G) {
+    if (TG && TG.G === G) return TG;
+    const cs = clamp(G.V / 350, 1.5, 4), n = Math.ceil(G.V * 2 / cs), cv = document.createElement('canvas'); cv.width = cv.height = n;
+    const c = cv.getContext('2d'); c.setTransform(1 / cs, 0, 0, 1 / cs, G.V / cs, G.V / cs); c.lineCap = c.lineJoin = 'round';
+    const poly = (P) => { c.beginPath(); P.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); };
+    const line = (P) => { c.beginPath(); P.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); };
+    c.fillStyle = c.strokeStyle = '#000';
+    if (G.sea) { poly(G.sea); c.fill(); }
+    if (G.river) { c.lineWidth = G.rw; line(G.river); c.stroke(); }
+    for (const B of G.bl) { poly(B.P); c.fill(); }
+    c.lineWidth = 3.6; for (const w of G.wall) { line(w); c.stroke(); }
+    if (G.cit) { c.lineWidth = 3.2; poly(G.cit.poly); c.stroke(); }
+    for (const t of G.towers) { c.beginPath(); c.arc(t[0], t[1], 4.2, 0, 7); c.fill(); }
+    c.globalCompositeOperation = 'destination-out';
+    for (const s of G.streets) { c.lineWidth = s.w + 1; line(s.pts); c.stroke(); }
+    for (const p of G.piers) { poly(p); c.fill(); }
+    if (G.plaza) { poly(G.plaza); c.fill(); }
+    for (const g of G.gates) { poly(rectPts(g[0], g[1], g[2] + Math.PI / 2, 14, 9)); c.fill(); }
+    const px = c.getImageData(0, 0, n, n).data, block = new Uint8Array(n * n); for (let k = 0; k < n * n; k++) block[k] = px[k * 4 + 3] > 110 ? 1 : 0;
+    return (TG = { G, cs, n, block });
+  }
+  function tBlocked(x, y) {
+    if (tyOf().fly) return false; const g = TG; if (!g) return false;
+    const i = Math.floor((x + g.G.V) / g.cs), j = Math.floor((y + g.G.V) / g.cs); if (i < 0 || j < 0 || i >= g.n || j >= g.n) return false;
+    return !!g.block[j * g.n + i];
+  }
+  function tSnap(x, y) { if (!tBlocked(x, y)) return [x, y]; for (let r = 2; r < 200; r += 2) for (let a = 0; a < 24; a++) { const px = x + Math.cos(a / 24 * Math.PI * 2) * r, py = y + Math.sin(a / 24 * Math.PI * 2) * r; if (!tBlocked(px, py)) return [px, py]; } return [x, y]; }
+  function townPath(ax, ay, bx, by) {
+    const g = TG, n = g.n, N = n * n, cs = g.cs, V = g.G.V, cell = (x, y) => clamp(Math.floor((y + V) / cs), 0, n - 1) * n + clamp(Math.floor((x + V) / cs), 0, n - 1);
+    const s = cell(ax, ay), e = cell(...tSnap(bx, by)); if (g.block[e]) return null;
+    const gs = new Float32Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1), done = new Uint8Array(N), ei = e % n, ej = (e - ei) / n;
+    const hf = [], hk = [];
+    const push = (f, k) => { hf.push(f); hk.push(k); let i = hf.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (hf[p] <= hf[i]) break; [hf[p], hf[i]] = [hf[i], hf[p]]; [hk[p], hk[i]] = [hk[i], hk[p]]; i = p; } };
+    const pop = () => { const k = hk[0], lf = hf.pop(), lk = hk.pop(); if (hf.length) { hf[0] = lf; hk[0] = lk; let i = 0; for (;;) { const a = 2 * i + 1, b = a + 1; let m = i; if (a < hf.length && hf[a] < hf[m]) m = a; if (b < hf.length && hf[b] < hf[m]) m = b; if (m === i) break; [hf[m], hf[i]] = [hf[i], hf[m]]; [hk[m], hk[i]] = [hk[i], hk[m]]; i = m; } } return k; };
+    gs[s] = 0; push(0, s);
+    while (hf.length) {
+      const u = pop(); if (u === e) break; if (done[u]) continue; done[u] = 1; const ui = u % n, uj = (u - ui) / n;
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        if (!di && !dj) continue; const vi = ui + di, vj = uj + dj; if (vi < 0 || vj < 0 || vi >= n || vj >= n) continue;
+        const v = vj * n + vi; if (g.block[v] || done[v]) continue; if (di && dj && (g.block[uj * n + vi] || g.block[vj * n + ui])) continue;
+        const nd = gs[u] + (di && dj ? Math.SQRT2 : 1); if (nd < gs[v]) { gs[v] = nd; prev[v] = u; push(nd + Math.hypot(vi - ei, vj - ej), v); }
+      }
+    }
+    if (!Number.isFinite(gs[e])) return null;
+    const pts = []; for (let k = e; k >= 0; k = prev[k]) { const i = k % n; pts.unshift([(i + 0.5) * cs - V, ((k - i) / n + 0.5) * cs - V]); }
+    pts[0] = [ax, ay]; const out = [pts[0]];                   // keep only the corners
+    for (let i = 1; i < pts.length - 1; i++) { const a = out[out.length - 1], b = pts[i + 1]; let clear = true; const L = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let t = 0; t <= L; t += cs * 0.5) if (tBlocked(a[0] + (b[0] - a[0]) * t / L, a[1] + (b[1] - a[1]) * t / L)) { clear = false; break; } if (!clear) out.push(pts[i]); }
+    out.push(pts[pts.length - 1]); return out;
+  }
+  function townGoTo(x, y) {
+    if (!TRV.inTown) return;
+    const p = tyOf().fly ? [[TRV.tx, TRV.ty], [x, y]] : townPath(TRV.tx, TRV.ty, x, y);
+    if (!p) { say('No way through to there.'); syncTrav(); return; }
+    TRV.tpath = p; TRV.tpi = 1; TRV.paused = false; KEYS.clear(); drawTravTown(); syncTrav();
+  }
+  function enterTown(b) {
+    stopRoute(); openTown(b); TRV.inTown = b;
+    requestAnimationFrame(() => {
+      const G = curG; townGrid(G);
+      const a = TRV.hd + Math.PI, r = G.Rt * 1.25;          // come in from the side you arrived on
+      let best = null, bd = Infinity;
+      for (const g of G.gates) { const d = Math.hypot(g[0] - Math.cos(a) * r, g[1] - Math.sin(a) * r); if (d < bd) { bd = d; best = g; } }
+      const s = best ? [best[0] + Math.cos(Math.atan2(best[1], best[0])) * 14, best[1] + Math.sin(Math.atan2(best[1], best[0])) * 14] : [Math.cos(a) * r, Math.sin(a) * r];
+      [TRV.tx, TRV.ty] = tSnap(s[0], s[1]); TRV.thd = Math.atan2(-TRV.ty, -TRV.tx);
+      say('Entered ' + burgName(b[0]) + '. Walk to the edge of the plan to leave.'); drawTravTown(); follow3(true); syncTrav();
+    });
+  }
+  function leaveTown(silent) {
+    const b = TRV.inTown; if (!b) return; TRV.inTown = null; TRV.tpath = null;
+    const a = Math.atan2(TRV.ty, TRV.tx), s = snapWalk(b[2] + Math.cos(a) * 3.5, b[3] + Math.sin(a) * 3.5, tyOf()) || [b[2], b[3]];
+    TRV.x = s[0]; TRV.y = s[1]; TRV.hd = a; TRV.lastTr = null; trailTo(TRV.x, TRV.y); revealAt(TRV.x, TRV.y);
+    if (!silent && !townEl.hidden) { townEl.hidden = true; curTown = null; }
+    say('Left ' + burgName(b[0]) + '.'); drawTravTown(); syncTrav(); dirty = true;
+  }
+  function moveTown(dt) {
+    const ty = tyOf(), G = curG; if (!G) return; let dir = null, kd = keyDir();
+    if (kd) {
+      if (TOWNOPT.mode3d) { const sy = Math.sin(cam3.yaw), cy = Math.cos(cam3.yaw), f = [-sy, -cy], r = [cy, -sy]; dir = [r[0] * kd[0] - f[0] * kd[1], r[1] * kd[0] - f[1] * kd[1]]; }
+      else dir = [kd[0], kd[1]];
+      const l = Math.hypot(dir[0], dir[1]); dir = [dir[0] / l, dir[1] / l];
+    } else if (TRV.tpath) { const t = TRV.tpath[TRV.tpi], dx = t[0] - TRV.tx, dy = t[1] - TRV.ty, l = Math.hypot(dx, dy); dir = l > 1e-6 ? [dx / l, dy / l] : null; }
+    if (!dir) { TRV.mph = 0; return; }
+    let budget = ty.mps * TOWN_X * dt, moved = 0; TRV.thd = Math.atan2(dir[1], dir[0]);
+    if (kd) {
+      let nx = TRV.tx + dir[0] * budget, ny = TRV.ty + dir[1] * budget;
+      if (tBlocked(nx, ny)) { if (!tBlocked(nx, TRV.ty)) ny = TRV.ty; else if (!tBlocked(TRV.tx, ny)) nx = TRV.tx; else { nx = TRV.tx; ny = TRV.ty; } }
+      moved = Math.hypot(nx - TRV.tx, ny - TRV.ty); TRV.tx = nx; TRV.ty = ny;
+    } else while (budget > 0 && TRV.tpath) {
+      const t = TRV.tpath[TRV.tpi], dx = t[0] - TRV.tx, dy = t[1] - TRV.ty, l = Math.hypot(dx, dy);
+      if (l <= budget) { TRV.tx = t[0]; TRV.ty = t[1]; budget -= l; moved += l; if (++TRV.tpi >= TRV.tpath.length) { TRV.tpath = null; drawTravTown(); } }
+      else { TRV.tx += dx / l * budget; TRV.ty += dy / l * budget; moved += budget; budget = 0; }
+    }
+    TRV.mph = moved > 0 ? ty.mps * 2.237 : 0;
+    if (moved > 0) {
+      TRV.miles += moved / 1609.34; spend(moved / ty.mps / 3600);
+      if (Math.max(Math.abs(TRV.tx), Math.abs(TRV.ty)) > G.V * 0.97) { leaveTown(false); return; }
+      placeTravTown(); follow3(false);
+    }
+  }
+  // the token in the plan and in 3D
+  let ttEl = null, t3tok = null;
+  function drawTravTown() {
+    if (!tsvg || townEl.hidden) return;
+    if (ttEl) ttEl.remove(); ttEl = null;
+    if (!TRV.on || !TRV.inTown || !curTown || curTown[0] !== TRV.inTown[0]) { if (t3tok) t3tok.visible = false; return; }
+    const g = sv('g', { class: 'ttrav' }, tsvg);
+    if (TRV.tpath) sv('path', { d: pd(TRV.tpath.slice(TRV.tpi - 1)), fill: 'none', stroke: '#a8322a', 'stroke-width': Math.max(0.8, tv.w / 500), 'stroke-dasharray': '3 2' }, g);
+    const tk = sv('g', {}, g), r = clamp(tv.w / 80, 3, 30);
+    sv('circle', { r, fill: '#fffaf0', stroke: '#a8322a', 'stroke-width': r * 0.18 }, tk); sv('path', { d: `M${r * 0.55} 0L${r * 1.5} 0`, stroke: '#a8322a', 'stroke-width': r * 0.25, 'stroke-linecap': 'round' }, tk);
+    const t = sv('text', { 'font-size': r * 1.15, 'text-anchor': 'middle', 'dominant-baseline': 'central' }, tk); t.textContent = tyOf().icon;
+    ttEl = g; ttEl._tk = tk; placeTravTown();
+  }
+  function placeTravTown() {
+    if (ttEl) { ttEl._tk.setAttribute('transform', `translate(${TRV.tx.toFixed(1)} ${TRV.ty.toFixed(1)})`); const a = ttEl._tk.querySelector('path'); if (a) a.setAttribute('transform', `rotate(${(TRV.thd * 180 / Math.PI).toFixed(1)})`); }
+    if (TOWNOPT.mode3d && R3) {
+      if (!t3tok) t3tok = make3Tok();
+      t3tok.visible = !!TRV.inTown; t3tok.position.set(TRV.tx, tyOf().fly ? 34 : 0, TRV.ty); t3tok.rotation.y = -TRV.thd - Math.PI / 2;
+      if (t3tok.userData.type !== TRV.type) { R3.scene.remove(t3tok); t3tok = make3Tok(); t3tok.position.set(TRV.tx, tyOf().fly ? 34 : 0, TRV.ty); }
+      R3.dirty = true;
+    }
+  }
+  function make3Tok() {                               // blocky figures, drawn 3x life size so they read from above
+    const grp = new THREE.Group(), M = (c) => new THREE.MeshLambertMaterial({ color: c }), box = (w, h, d, x, y, z, m) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = true; grp.add(o); return o; };
+    const cloak = M(0xa8322a), skin = M(0xe8c39e), wood = M(0x7a5a3a), cloth = M(0xefe3c6), horse = M(0x6b4a30);
+    const person = (x, z, c) => { box(1.6, 3.6, 1.2, x, 1.8, z, c || cloak); box(1.1, 1.1, 1.1, x, 4.2, z, skin); };
+    const t = TRV.type;
+    if (t === 'walker') person(0, 0);
+    else if (t === 'group') { person(-1.6, 0.8); person(1.6, 0.8, M(0x3f6a3a)); person(0, -1.6, M(0x4a5a8a)); }
+    else if (t === 'horse') { box(4.6, 2.2, 1.6, 0, 3.2, 0, horse); box(1.4, 2.2, 1.2, 2.6, 4.4, 0, horse); for (const [x, z] of [[1.7, 0.5], [1.7, -0.5], [-1.7, 0.5], [-1.7, -0.5]]) box(0.5, 2.2, 0.5, x, 1.1, z, horse); box(1.4, 2.6, 1.1, -0.3, 5.5, 0, cloak); box(0.9, 0.9, 0.9, -0.3, 7.2, 0, skin); }
+    else if (t === 'caravan') { box(6, 2, 3.2, -1.5, 2.2, 0, wood); const c = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 1.8, 6, 10, 1, false, 0, Math.PI), cloth); c.rotation.z = Math.PI / 2; c.rotation.y = 0; c.rotation.x = -Math.PI / 2; c.position.set(-1.5, 3.2, 0); grp.add(c); box(3, 2, 1.4, 3.6, 2.4, 0, horse); for (const z of [1.7, -1.7]) for (const x of [-3.5, 0.5]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.4, 10), wood); w.rotation.x = Math.PI / 2; w.position.set(x, 1, z); grp.add(w); } }
+    else { box(9, 2, 3, 0, 0, 0, wood); const env = new THREE.Mesh(new THREE.SphereGeometry(3.4, 14, 10), cloth); env.scale.set(2.2, 1, 1); env.position.y = 6; grp.add(env); box(0.3, 4, 0.3, 2.5, 2.6, 0, wood); box(0.3, 4, 0.3, -2.5, 2.6, 0, wood); }
+    const ring = new THREE.Mesh(new THREE.RingGeometry(3.4, 4.4, 24), new THREE.MeshBasicMaterial({ color: 0xa8322a, transparent: true, opacity: 0.8, side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.position.y = t === 'skyship' ? -33.5 : 0.5; grp.add(ring);
+    grp.scale.setScalar(3); grp.userData.type = t; R3.scene.add(grp); return grp;
+  }
+  function follow3(snap) {
+    if (!TRV.inTown || !TRV.follow) return;
+    if (TOWNOPT.mode3d && R3) { const k = snap ? 1 : 0.12; cam3.x += (TRV.tx - cam3.x) * k; cam3.z += (TRV.ty - cam3.z) * k; if (snap) cam3.dT = Math.min(cam3.dT, curG.Rt * 1.1); R3.dirty = true; }
+    else { const mx = tv.w * 0.25, my = tv.h * 0.25; let ch = false; if (TRV.tx < tv.x + mx || TRV.tx > tv.x + tv.w - mx || snap) { tv.x = TRV.tx - tv.w / 2; ch = true; } if (TRV.ty < tv.y + my || TRV.ty > tv.y + tv.h - my || snap) { tv.y = TRV.ty - tv.h / 2; ch = true; } if (ch) setVB(); }
+  }
+  // ---- panel and on-map readouts
+  const trCard = $('#trcard'), trHud = $('#trhud'), tHud = $('#trthud'), destSel = $('#trdest');
+  let hudLast = 0;
+  for (const b of D.burgs.slice().sort((p, q) => burgName(p[0]).localeCompare(burgName(q[0])))) { const o = document.createElement('option'); o.value = b[0]; o.textContent = burgName(b[0]) + (b[5] ? ' ★' : ''); destSel.appendChild(o); }
+  function startTrav() {
+    let at = pick(vw / 2, vh / 2) || [MAPW / 2, MAPH / 2]; at = snapWalk(at[0], at[1], tyOf());
+    if (!at) { const c = D.burgs.find((b) => b[5]) || D.burgs[0]; at = snapWalk(c[2], c[3], tyOf()) || [c[2], c[3]]; }
+    TRV.on = true; TRV.x = at[0]; TRV.y = at[1]; TRV.hours = TRV.miles = 0; TRV.lastTr = TRV.lastRv = null; revealAt(TRV.x, TRV.y); trailTo(TRV.x, TRV.y);
+    if (view.dT > dFit * 0.6) { const ll = T.lonlat(TRV.x, TRV.y); view.lonT = ll[0]; view.latT = ll[1]; view.dT = dFit * 0.35; }
+    say('Use WASD or the arrow keys, or click the map to walk there.'); canvas.focus({ preventScroll: true }); syncTrav(); dirty = true;
+  }
+  function endTrav() { if (TRV.inTown) leaveTown(false); stopRoute(); TRV.on = false; KEYS.clear(); syncTrav(); dirty = true; }
+  function setType(t) {
+    if (!TTYPES[t]) return; TRV.type = t; for (const b of document.querySelectorAll('#trtypes button')) b.classList.toggle('on', b.dataset.t === t);
+    if (TRV.on && !TRV.inTown && blockWhy(TRV.x, TRV.y, tyOf())) { const s = snapWalk(TRV.x, TRV.y, tyOf()); if (s) { TRV.x = s[0]; TRV.y = s[1]; } }
+    if (TRV.on && TRV.inTown && tBlocked(TRV.tx, TRV.ty)) [TRV.tx, TRV.ty] = tSnap(TRV.tx, TRV.ty);
+    if (TRV.path || TRV.tpath) stopRoute();
+    tokEl.lastChild.textContent = tyOf().icon; drawTravTown(); syncTrav(); dirty = true;
+  }
+  function syncTrav() {
+    const ty = tyOf(); trCard.classList.toggle('live', TRV.on); $('#trstart').textContent = TRV.on ? 'Remove' : 'Start here';
+    trHud.hidden = !TRV.on || !!TRV.inTown; tHud.hidden = !TRV.on || !TRV.inTown;
+    if (!TRV.on) { $('#tr-o').textContent = 'Place a traveler at the middle of the view, then steer with WASD or the arrow keys, or click where to go.'; return; }
+    const msg = TRV.msg && performance.now() - TRV.msgT < 6000 ? TRV.msg : '';
+    let where, speed;
+    if (TRV.inTown) { where = burgName(TRV.inTown[0]); speed = TRV.mph ? (ty.mps * 3.6).toFixed(1) + ' km/h' : (TRV.paused ? 'paused' : 'resting'); }
+    else {
+      const c = T.nearest(TRV.x, TRV.y), h = T.elev(TRV.x, TRV.y);
+      where = 'Hex ' + hexAt(TRV.x, TRV.y).ref + ' · ' + (h < 20 ? 'over the sea' : (D.biomes[D.cells.b[c]] || [''])[0] + ', ' + T.fmtFt(h)) + (TRV.tier && !ty.fly ? ' · on a ' + (TRV.tier === 2 ? 'road' : 'trail') : '');
+      speed = TRV.mph ? TRV.mph.toFixed(1) + ' mph' : (TRV.paused ? 'paused' : 'resting');
+    }
+    const nt = !TRV.inTown && nearTown(), go = TRV.path ? (TRV.dest ? (TRV.auto ? 'by road to ' : 'to ') + burgName(TRV.dest[0]) : 'walking to a point') : '';
+    const line1 = ty.icon + ' ' + ty.name + ' · ' + speed + (go ? ' · ' + go : ''), line2 = where, line3 = clockTxt() + (TRV.costs ? '' : ' (time stands still)') + ' · on the way ' + fmtH(TRV.hours) + ', ' + T.fmt(Math.round(TRV.miles)) + ' mi';
+    $('#tr-o').innerHTML = esc(line1) + '<br>' + esc(line2) + '<br>' + esc(line3) + (msg ? '<br><i>' + esc(msg) + '</i>' : '');
+    $('#trhud-t').innerHTML = '<b>' + esc(line1) + '</b><br>' + esc(line2) + '<br>' + esc(line3) + (msg ? '<br><i>' + esc(msg) + '</i>' : '');
+    $('#trthud-t').innerHTML = '<b>' + esc(ty.icon + ' ' + ty.name + ' in ' + where) + '</b> · ' + esc(speed) + '<br>' + esc(clockTxt()) + (msg ? '<br><i>' + esc(msg) + '</i>' : '');
+    const enter = $('#trenter'); enter.hidden = !nt || !!TRV.path; if (nt) enter.textContent = 'Enter ' + burgName(nt[0]) + ' ⏎';
+    $('#trpause').hidden = $('#trstop').hidden = !TRV.path; $('#trpause').textContent = TRV.paused ? 'Resume' : 'Pause';
+    $('#trgo').disabled = !TRV.on;
+  }
+  $('#trstart').addEventListener('click', () => (TRV.on ? endTrav() : startTrav()));
+  for (const b of document.querySelectorAll('#trtypes button')) b.addEventListener('click', () => setType(b.dataset.t));
+  { const pe = $('#trpace'), show = () => { TRV.scale = PACES[+pe.value]; $('#trpace-o').textContent = TRV.scale + ' h/s'; }; pe.addEventListener('input', show); show(); }
+  for (const b of document.querySelectorAll('#trtoggles button')) b.addEventListener('click', () => {
+    const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', String(on)); TRV[b.dataset.o] = on;
+    uniforms.uTrvOn.value = TRV.fog ? 1 : 0; uniforms.uTrlOn.value = TRV.trail ? 1 : 0; syncTrav(); dirty = true;
+  });
+  $('#trreset').addEventListener('click', () => { TRV.hours = TRV.miles = 0; clearOverlays(); syncTrav(); });
+  $('#trgo').addEventListener('click', () => { const b = burgById.get(+destSel.value); if (b && TRV.on) { if (TRV.inTown) leaveTown(false); goTo(b[2], b[3], true, b); } });
+  $('#trenter').addEventListener('click', () => { const b = nearTown(); if (b) enterTown(b); });
+  $('#trpause').addEventListener('click', () => { TRV.paused = !TRV.paused; syncTrav(); });
+  $('#trstop').addEventListener('click', stopRoute);
+  $('#trleave').addEventListener('click', () => leaveTown(false));
+  $('#trhud-x').addEventListener('click', endTrav);
+  uniforms.uTrlOn.value = 1; $('#trlim').textContent = T.fmtFt(H_LIMIT);
+  setType('walker');
+
   // ---------------------------------------------------------------- go
   resize();
   setMode('biomes');
@@ -2951,7 +3392,7 @@ if (typeof module !== 'undefined') module.exports = World;
   setQuality(qMode === 'auto' ? qLevel : qMode, qMode === 'auto');
   $('#loading').classList.add('done');
   requestAnimationFrame(frame);
-  window.__map = { treeCount: () => TREES.n, treeInst: () => treeGeos.map((g) => g.instanceCount), weatherAt: (x, y) => weatherAt(x, y), setDay: (d) => setDay(d), flyTo: (x, y) => flyTo(x, y), setD(k) { view.d = view.dT = dFit * k; dirty = true; }, openTown, genTown, SITES, updateDetail, pickLoose, view, uniforms, T, D, pick, zoomBy, panBy, get dFit() { return dFit; }, infoAt, PINS, LOCS, pickTrip };
+  window.__map = { treeCount: () => TREES.n, treeInst: () => treeGeos.map((g) => g.instanceCount), weatherAt: (x, y) => weatherAt(x, y), setDay: (d) => setDay(d), flyTo: (x, y) => flyTo(x, y), setD(k) { view.d = view.dT = dFit * k; dirty = true; }, openTown, genTown, SITES, updateDetail, pickLoose, view, uniforms, T, D, pick, zoomBy, panBy, get dFit() { return dFit; }, infoAt, PINS, LOCS, pickTrip, TRV, fogCv, startTrav, goTo, enterTown, leaveTown, townGoTo, findPath, setType, KEYS, get curG() { return curG; } };
 })();
 </script>
 </body>
