@@ -532,6 +532,8 @@ for (const [dir, category] of VAULT) {
 
 // Obsidian's [[links]] and ![[embeds]], made into ordinary Markdown.
 const noteTarget = new Map(); // note name (any case) -> href
+const unresolved = new Set(); // [[links]] that name no note or entry, reported at the end
+const warnings = []; // other things to tidy in the lore repo, reported at the end (they never fail the build)
 const hrefOf = (e) => `#/e/${e.category}/${e.id}`;
 function obsidian(md) {
   return frontMatter(md).body.replace(/\r\n/g, '\n')
@@ -552,6 +554,7 @@ function obsidian(md) {
         return `[${text}](${a ? `#/a/${a.id}` : '#/book'})`;
       }
       const href = resolveLink(t);
+      if (!href && t && !/\.(webp|png|jpe?g|gif|svg)$/i.test(t)) unresolved.add(t.replace(/\\$/, ''));
       return href ? `[${text.replace(/\\$/, '')}](${href})` : text.replace(/\\$/, '');
     })
     .replace(/^(\s*\|?\s*)([^|\n]{1,60}?)(\s*\|.*)$/gm, (row, lead, cell, rest) => {
@@ -676,7 +679,16 @@ function rollTables(md) {
 for (const v of vaultNotes) {
   const md = readNote(v.rel);
   const n = v.entity.notes.find((x) => x.path === v.rel);
-  v.entity.tables = [...(v.entity.tables || []), ...rollTables(md)];
+  const tables = rollTables(md);
+  v.entity.tables = [...(v.entity.tables || []), ...tables];
+  for (const t of tables) {
+    const hits = new Array(t.die + 1).fill(0);
+    for (const r of t.rows) for (let k = r.min; k <= r.max && k <= t.die; k++) hits[k]++;
+    const gaps = hits.map((h, k) => (k && !h ? k : 0)).filter(Boolean); const twice = hits.map((h, k) => (h > 1 ? k : 0)).filter(Boolean);
+    if (gaps.length || twice.length) warnings.push(`roll table "${t.title}" in ${v.rel}:${gaps.length ? ` no row for ${gaps.join(', ')}` : ''}${twice.length ? ` two rows for ${twice.join(', ')}` : ''}`);
+  }
+  const noAlt = (md.match(/!\[\]\(/g) || []).length;
+  if (noAlt) warnings.push(`${noAlt} picture${noAlt === 1 ? '' : 's'} with no description in ${v.rel}`);
   // a note's own properties describe its entry: an idea not yet canon, its tags
   if (noteTitle(path.basename(v.rel)) === v.title) {
     const props = propsOf(v.rel);
@@ -892,6 +904,8 @@ for (const s of stories.filter((x) => storyHtml.has(x.id))) write(`stories/${s.i
     }
   };
   DM_DIRS.forEach(walk);
+  for (const r of files) unresolved.delete(noteTitle(path.basename(r))); // a link to a sealed tome is fine
+  for (const r of files) unresolved.delete(path.basename(r).replace(/\.md$/, ''));
   const findAuthor = (rel) => {
     const abs = path.join(LORE, rel);
     if (!fs.existsSync(abs)) return;
@@ -1079,8 +1093,8 @@ fs.cpSync(path.join(ROOT, 'site'), OUT, { recursive: true });
       link: props.link || null, linkLabel: props.link_label || null,
       related: items('related').map((l) => /^\[([^\]]+)\]\(([^)]+)\)$/.exec(l)).filter(Boolean).map((m) => ({ label: m[1], href: m[2] })),
       cover: { image: pictureProp(props.cover), base: props.cover_color || null, veins: listOf(props.cover_veins) },
-      visions: items('visions').map((l) => /^!\[[^\]]*\]\(<?([^)>]+)>?\)\s*(.*)$/.exec(l)).filter(Boolean)
-        .map((m) => { existingImages.add(m[1]); return { src: encodeURI(m[1]), caption: m[2].trim() }; }),
+      visions: items('visions').map((l) => /^!\[([^\]]*)\]\(<?([^)>]+)>?(?:\s+"alt-only")?\)\s*(.*)$/.exec(l)).filter(Boolean)
+        .map((m) => { existingImages.add(m[2]); return { src: encodeURI(m[2]), alt: m[1].trim(), caption: m[3].trim() }; }),
     };
   });
   // entries whose notes say featured: true (the lore's documents, say), read here on the site
@@ -1132,3 +1146,12 @@ fs.writeFileSync(path.join(OUT, '.nojekyll'), '');
 console.log(`Built from ${LORE}${loreCommit ? ` @ ${loreCommit.slice(0, 7)}` : ''}`);
 console.log(Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(', '));
 console.log(`images copied ${existingImages.size}`);
+if (unresolved.size) console.warn(`warning: ${unresolved.size} [[links]] name no note or entry: ${[...unresolved].sort().join('; ')}`);
+{
+  const seen = new Map();
+  for (const e of entities) { const k = norm(e.name); seen.set(k, [...(seen.get(k) || []), e]); }
+  for (const list of seen.values()) if (list.length > 1) warnings.push(`"${list[0].name}" is listed ${list.length} times: ${list.map((e) => e.category).join(', ')}`);
+  const untyped = vaultNotes.filter((v) => noteTitle(path.basename(v.rel)) === v.title && !propsOf(v.rel).type).length;
+  if (untyped) warnings.push(`${untyped} entity notes have no type property`);
+}
+for (const w of warnings) console.warn(`warning: ${w}`);

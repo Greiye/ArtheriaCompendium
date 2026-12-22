@@ -1,0 +1,43 @@
+name: Check
+
+# Every pull request: build the site from the lore repo's main branch, then run
+# scripts/check.mjs (scripts parse, no name declared twice, and every page,
+# including each lore document's viewer, loads on desktop and phone without errors).
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check out the lore (read-only)
+        uses: actions/checkout@v4
+        with:
+          repository: Greiye/Artheria-Lore-Repo-2027
+          path: lore
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+
+      - name: Build site and API
+        run: npm run build
+        env:
+          LORE_DIR: lore
+
+      - run: npm run check
