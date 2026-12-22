@@ -124,6 +124,8 @@ export async function shelfView(main, h, selectedKey) {
                 : `${coverHTML(b)}<span class="stand" aria-hidden="true"></span>`; })()}
             </button>`).join('')}
         </div>
+        <button type="button" class="shelf-turn feat-turn prev" id="featPrev" aria-label="Earlier books on this shelf" hidden>‹</button>
+        <button type="button" class="shelf-turn feat-turn next" id="featNext" aria-label="More books on this shelf" hidden>›</button>
         <div class="plank featured-plank"><span class="plaque">${esc(featured.label)}</span></div>
       </div>` : ''}
       ${olde.length ? '<div class="olde-rows" id="oldeRows" role="group" aria-label="Tales of Olde"></div>' : ''}
@@ -137,6 +139,20 @@ export async function shelfView(main, h, selectedKey) {
 
   const rowsEl = document.getElementById('rows');
   hydrate(main.querySelector('.featured-row') || main);
+  // the top shelf scrolls sideways when its books don't fit: buttons show only then
+  {
+    const fs = main.querySelector('.shelf.featured'); const fp = main.querySelector('#featPrev'); const fn = main.querySelector('#featNext');
+    if (fs && fp && fn) {
+      const paint = () => {
+        const over = fs.scrollWidth > fs.clientWidth + 4;
+        fp.hidden = !over || fs.scrollLeft < 4; fn.hidden = !over || fs.scrollLeft > fs.scrollWidth - fs.clientWidth - 4;
+      };
+      const by = (d) => fs.scrollBy({ left: d * fs.clientWidth * 0.8, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      fp.addEventListener('click', () => by(-1)); fn.addEventListener('click', () => by(1));
+      fs.addEventListener('scroll', paint, { passive: true }); addEventListener('resize', paint);
+      paint(); setTimeout(paint, 800); // again once the 3D covers have their size
+    }
+  }
   const library = main.querySelector('.library');
 
   // ---------- drawing each thing ----------
@@ -391,7 +407,7 @@ export async function shelfView(main, h, selectedKey) {
     const motes = Array.from({ length: 22 }, () => `<i style="--x:${(r() * 100).toFixed(1)}%;--y:${(r() * 100).toFixed(1)}%;--s:${(2 + r() * 4).toFixed(1)}px;--d:${(7 + r() * 9).toFixed(1)}s;--t:${(-r() * 16).toFixed(1)}s"></i>`).join('');
     visionEl.innerHTML = `
       <div class="v-layer v-cover-layer"><div class="v-book" style="${coverVars(it)}">${coverHTML(it)}</div></div>
-      ${it.visions.map((v) => `<figure class="v-layer v-scene"><img src="${esc(v.src)}" alt="" decoding="async" loading="lazy">${v.caption ? `<figcaption>${esc(v.caption)}</figcaption>` : ''}</figure>`).join('')}
+      ${it.visions.map((v) => `<figure class="v-layer v-scene"><img src="${esc(v.src)}" alt="${esc(v.alt || '')}" decoding="async" loading="lazy">${v.caption ? `<figcaption>${esc(v.caption)}</figcaption>` : ''}</figure>`).join('')}
       <div class="v-motes">${motes}</div>`;
     const layers = [...visionEl.querySelectorAll('.v-layer')];
     let at = 0;

@@ -110,8 +110,11 @@ async function entity(cat, id) {
         ${article ? `<h2>From the lore book</h2>${article.html}
           ${article.full ? '' : `<p><a href="#/a/${article.id}">Read the whole section</a></p>`}
           ${!article.full && article.children.length ? childList(article) : ''}` : ''}
-        ${(e.notes || []).map((n) => `<h2>${e.document ? 'Transcription' : e.notes.length > 1 ? `From the notes: ${esc(n.title)}` : 'From the notes'}</h2>${n.html || ''}
-          <p class="cites"><a href="${n.url}" target="_blank" rel="noopener">See this note in the lore repo</a></p>`).join('')}
+        ${(e.notes || []).map((n) => (e.document
+          ? `<details class="transcription"><summary>Show the transcription</summary>${n.html || ''}
+          <p class="cites"><a href="${n.url}" target="_blank" rel="noopener">See this note in the lore repo</a></p></details>`
+          : `<h2>${e.notes.length > 1 ? `From the notes: ${esc(n.title)}` : 'From the notes'}</h2>${n.html || ''}
+          <p class="cites"><a href="${n.url}" target="_blank" rel="noopener">See this note in the lore repo</a></p>`)).join('')}
       </div>
       ${e.related.length ? `<h2>Related</h2><ul class="links">${e.related.map((r) => `<li><a href="#/e/${r.category}/${r.id}">${esc(r.name)}</a></li>`).join('')}</ul>` : ''}
       ${e.mentioned_in.length ? `<h2>Mentioned in the lore book</h2><ul class="links">${e.mentioned_in.map((a) => `<li><a href="#/a/${a.id}">${esc(a.title)}</a></li>`).join('')}</ul>` : ''}
@@ -403,6 +406,10 @@ function prepareTurn() {
   const leaf = document.createElement('div');
   leaf.className = `turn-leaf ${back ? 'back' : 'fwd'}`;
   const copy = main.cloneNode(true);
+  // a cloned canvas comes out blank: paint each copy with what its original shows
+  // (a WebGL canvas may still copy blank, as its picture is gone once it is shown)
+  const from = main.querySelectorAll('canvas'); const to = copy.querySelectorAll('canvas');
+  to.forEach((c, k) => { try { c.width = from[k].width; c.height = from[k].height; c.getContext('2d')?.drawImage(from[k], 0, 0); } catch { /* leave it blank */ } });
   copy.removeAttribute('id');
   copy.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
   copy.style.top = `${r.top}px`;

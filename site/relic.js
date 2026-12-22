@@ -74,13 +74,18 @@ export function mount(root, doc, name, esc) {
   };
   root.addEventListener('click', (ev) => { const b = ev.target.closest('[data-page]'); if (b && Number(b.dataset.page) !== at) show(Number(b.dataset.page)); });
   show(0);
+  const watch = 'IntersectionObserver' in window ? new IntersectionObserver(([e]) => { onScreen = e.isIntersecting; }) : null;
+  watch?.observe(stage); onScreen = true;
   // let go of animation loops when the page is left
-  const leave = () => { stop?.(); stop = null; removeEventListener('hashchange', leave); };
+  const leave = () => { stop?.(); stop = null; watch?.disconnect(); onScreen = true; removeEventListener('hashchange', leave); };
   addEventListener('hashchange', leave);
 }
 
 const pageHtml = (p, cls = '') => `<div class="relic-text ${cls}"><h3>${p.title ? p.title.replace(/[<>&]/g, '') : ''}</h3>${p.html}</div>`;
-const loop = (fn) => { let raf = 0; let on = true; const t0 = performance.now(); const tick = (now) => { if (!on) return; fn((now - t0) / 1000); raf = requestAnimationFrame(tick); }; raf = requestAnimationFrame(tick); return () => { on = false; cancelAnimationFrame(raf); }; };
+// Animation runs only while the viewer is on screen and the tab is showing: scrolled past
+// or in a background tab, nothing is drawn (the clock keeps time, so it picks up smoothly).
+let onScreen = true;
+const loop = (fn) => { let raf = 0; let on = true; const t0 = performance.now(); const tick = (now) => { if (!on) return; if (onScreen && !document.hidden) fn((now - t0) / 1000); raf = requestAnimationFrame(tick); }; raf = requestAnimationFrame(tick); return () => { on = false; cancelAnimationFrame(raf); }; };
 const local = (el, ev) => { const r = el.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height, r]; };
 
 const MEDIA = {
@@ -124,6 +129,20 @@ const MEDIA = {
     const up = () => { down = false; last = null; };
     tab.addEventListener('pointerup', up); tab.addEventListener('pointercancel', up);
     tab.addEventListener('pointerleave', () => { if (!rubbing && !down) { tab.classList.remove('lit'); rake.style.background = ''; } });
+    // keyboard: arrows move the light (or the charcoal), Enter knocks on the stone
+    tab.tabIndex = 0; tab.setAttribute('role', 'group'); tab.setAttribute('aria-label', 'The carved tablet. Arrow keys move the light, or the charcoal when rubbing.');
+    let kx = 0.15; let ky = 0.15;
+    tab.addEventListener('keydown', (ev) => {
+      const step = ev.shiftKey ? 0.12 : 0.04; const r = tab.getBoundingClientRect();
+      const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[ev.key];
+      if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); if (!rubbing) knock(); return; }
+      if (!d) return;
+      ev.preventDefault();
+      const ox = kx * r.width; const oy = ky * r.height;
+      kx = Math.min(1, Math.max(0, kx + d[0])); ky = Math.min(1, Math.max(0, ky + d[1]));
+      if (rubbing) { const x = kx * r.width; const y = ky * r.height; const n = Math.ceil(Math.hypot(x - ox, y - oy) / 6); for (let i = 0; i <= n; i++) rub(ox + (x - ox) * i / n, oy + (y - oy) * i / n); scratch(); } else light(kx, ky);
+    });
+    tab.addEventListener('blur', () => { if (!rubbing) { tab.classList.remove('lit'); rake.style.background = ''; } });
     tools.querySelector('#rub').addEventListener('click', (ev) => { rubbing = !rubbing; ev.currentTarget.setAttribute('aria-pressed', String(rubbing)); tab.classList.toggle('rubbing', rubbing); });
     tools.querySelector('#wipe').addEventListener('click', () => g.clearRect(0, 0, cv.width, cv.height));
     addEventListener('resize', fit);
@@ -145,7 +164,18 @@ const MEDIA = {
     pg.addEventListener('pointermove', (ev) => { if (held || (coarse && ev.buttons === 0 && ev.pointerType !== 'touch')) return; const [fx, fy] = local(pg, ev); put(fx, fy); });
     pg.addEventListener('pointerdown', (ev) => { if (held) return; const [fx, fy] = local(pg, ev); put(fx, fy); pg.setPointerCapture(ev.pointerId); });
     pg.addEventListener('pointerleave', () => { if (!held) put(-0.5, -0.5); });
-    // for keyboards and steady reading: a broad light held over the middle of the page
+    // keyboard: arrows carry the lamp across the page
+    pg.tabIndex = 0; pg.setAttribute('role', 'group'); pg.setAttribute('aria-label', 'The black page. Arrow keys move the lamp.');
+    let kx = 0.3; let ky = 0.2;
+    pg.addEventListener('focus', () => { if (!held) put(kx, ky); });
+    pg.addEventListener('blur', () => { if (!held) put(-0.5, -0.5); });
+    pg.addEventListener('keydown', (ev) => {
+      const step = ev.shiftKey ? 0.12 : 0.04;
+      const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[ev.key];
+      if (!d || held) return;
+      ev.preventDefault(); kx = Math.min(1, Math.max(0, kx + d[0])); ky = Math.min(1, Math.max(0, ky + d[1])); put(kx, ky);
+    });
+    // for steady reading: a broad light held over the middle of the page
     tools.querySelector('#holdLamp').addEventListener('click', (ev) => { held = !held; ev.currentTarget.setAttribute('aria-pressed', String(held)); if (held) put(0.5, 0.5, 2000); else put(-0.5, -0.5, coarse ? 120 : 140); });
     // the flame breathes
     if (reduce) return null;
@@ -368,7 +398,7 @@ function hangingCloth(stage, page, tools) {
     return null;
   }
   gl.useProgram(prog);
-  const NX = coarse ? 72 : 110; const NY = 64;
+  const NX = coarse ? 56 : 110; const NY = coarse ? 48 : 64;
   const verts = []; const idx = [];
   for (let y = 0; y <= NY; y++) for (let x = 0; x <= NX; x++) verts.push(x / NX, y / NY);
   for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) {
@@ -390,7 +420,7 @@ function hangingCloth(stage, page, tools) {
     const w = wrap.clientWidth || 560;
     const h = Math.round(w * aspect);
     canvas.style.height = `${h}px`;
-    const dpr = Math.min(2, devicePixelRatio || 1);
+    const dpr = Math.min(coarse ? 1.5 : 2, devicePixelRatio || 1);
     canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
     face.style.width = `${w}px`; // the live face is laid out at stage width
     gl.viewport(0, 0, canvas.width, canvas.height);
