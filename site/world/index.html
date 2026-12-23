@@ -106,6 +106,7 @@ button{font:inherit;color:inherit}
 #ttip{position:fixed;left:0;top:0;z-index:31;pointer-events:none;max-width:300px;padding:8px 11px 9px;border-radius:10px;background:rgba(255,250,238,.97);font:400 12.5px/1.42 "Instrument Sans",sans-serif;color:var(--ink);box-shadow:0 0 0 1px rgba(43,33,24,.12),0 4px 12px -4px rgba(0,0,0,.4);opacity:0}
 #ttip.on{opacity:1}#ttip b{color:#7a2a20;font-weight:600}#ttip i{color:var(--ink2)}#ttip .dmn{color:#7a2a20;font-style:italic}
 #t3d{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;background:#e7e1d4}#t3d[hidden]{display:none}
+#tfolk{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}#tfolk[hidden]{display:none}
 #t3lab{position:absolute;inset:0;pointer-events:none;overflow:hidden}#t3lab[hidden]{display:none}
 #t3lab div{position:absolute;left:0;top:0;white-space:nowrap}
 #t3lab .t3d{font:italic 400 16px "Instrument Serif",serif;letter-spacing:.16em;text-transform:uppercase;color:rgba(70,45,25,.85);text-shadow:0 0 4px rgba(248,240,220,.95),0 0 2px rgba(248,240,220,.95)}
@@ -272,8 +273,8 @@ input[type=range]{width:100%;accent-color:var(--ink)}
   <div id="trhud" hidden><div id="trhud-t"></div><div class="row"><button class="pill on" id="trenter" type="button" hidden></button><button class="pill" id="trpause" type="button" hidden>Pause</button><button class="pill" id="trstop" type="button" hidden>Stop</button><button class="pill" id="trhud-x" type="button" title="Take the traveler off the map">Remove</button></div></div>
 </div>
 <div id="town" hidden>
-  <div id="tmain"><svg id="tsvg" role="img" aria-label="Town plan"></svg><canvas id="t3d" hidden aria-label="Town in 3D"></canvas><div id="t3lab" hidden></div>
-    <div class="tbar"><button class="pill" id="tfit" type="button">Fit</button><button class="pill" id="t3btn" type="button" title="Switch between the 3D town and the flat plan">2D plan</button><button class="pill" id="tsidebtn" type="button" aria-pressed="false" title="Show or hide the town details">Details</button><button class="pill on" id="tdistb" type="button" aria-pressed="true" title="District colours, gardens and names">Districts</button><button class="pill" id="tclose" type="button">Back to the world &times;</button></div>
+  <div id="tmain"><svg id="tsvg" role="img" aria-label="Town plan"></svg><canvas id="t3d" hidden aria-label="Town in 3D"></canvas><div id="t3lab" hidden></div><canvas id="tfolk" hidden aria-hidden="true"></canvas>
+    <div class="tbar"><button class="pill" id="tfit" type="button">Fit</button><button class="pill" id="t3btn" type="button" title="Switch between the 3D town and the flat plan">2D plan</button><button class="pill" id="tsidebtn" type="button" aria-pressed="false" title="Show or hide the town details">Details</button><button class="pill on" id="tdistb" type="button" aria-pressed="true" title="District colours, gardens and names">Districts</button><button class="pill" id="tfolkb" type="button" aria-pressed="false" title="Show or hide the people in the streets">People</button><button class="pill" id="tclose" type="button">Back to the world &times;</button></div>
     <div class="thint">Drag to move, right-drag or Shift-drag to turn, scroll or pinch to zoom. Hover for details, click a building.</div>
     <div id="trthud" hidden><span id="trthud-t"></span><button class="pill" id="trleave" type="button">Leave town</button></div>
     <div id="tinner" hidden><div class="ibar"><b id="iname"></b><span class="iseg" id="ifloors"></span><span class="gap"></span><button class="pill" id="iclose" type="button">Back to the town &times;</button></div><div class="ibody"><svg id="isvg" role="img" aria-label="Floor plan"></svg><aside id="iside"></aside></div></div>
@@ -1245,7 +1246,7 @@ if (typeof module !== 'undefined') module.exports = World;
       const diff = view[b] - view[a]; if (Math.abs(diff) > (a === 'd' ? view.d * 1e-4 : 1e-6)) { view[a] += diff * (a === 'd' ? 1 - Math.exp(-dt * 3.2) : k); moving = true; } else view[a] = view[b];
     }
     weatherTick(dt); travTick(Math.min(0.25, rawDt / 1000));
-    if (animating() && !document.hidden && now - lastAnim > animGap) { uniforms.uTime.value += (now - lastAnim) / 1000; lastAnim = now; dirty = true; if (spin && LOOK.night) { tod = (tod + dt * 0.4) % 24; setTod(); } }
+    if (animating() && townEl.hidden && !document.hidden && now - lastAnim > animGap) { uniforms.uTime.value += (now - lastAnim) / 1000; lastAnim = now; dirty = true; if (spin && LOOK.night) { tod = (tod + dt * 0.4) % 24; setTod(); } }
     if (moving || dirty || interacting) {
       const r0 = performance.now(); updateCamera(); renderer.render(scene, cam); placeLabels(); placeTrav(); placePortals(); updateRose(); dirty = false;
       renderMs = renderMs * 0.9 + (performance.now() - r0) * 0.1; animGap = clamp(renderMs * 4, QL[qLevel].gap, 250); autoQuality(rawDt, now);      // animation never takes more than about a quarter of the time
@@ -2656,7 +2657,7 @@ if (typeof module !== 'undefined') module.exports = World;
   function init3() {
     if (R3) return R3;
     const renderer = new THREE.WebGLRenderer({ canvas: t3c, antialias: true });
-    renderer.setClearColor(0xe7e1d4); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.setClearColor(0xe7e1d4); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
     const scene = new THREE.Scene(); scene.fog = new THREE.Fog(0xe7e1d4, 600, 2600);
     const camera = new THREE.PerspectiveCamera(40, 1, 1, 6000);
     scene.add(new THREE.HemisphereLight(0xfff6e2, 0x7a6e58, 0.62));
@@ -2754,16 +2755,20 @@ if (typeof module !== 'undefined') module.exports = World;
     for (let k = 0; k < P.length; k++) { const p = P[k], q = P[(k + 1) % P.length]; a.push(p[0], 0, p[1], q[0], 0, q[1], q[0], h, q[1], p[0], 0, p[1], q[0], h, q[1], p[0], h, p[1]); }
     R.hi.geometry.dispose(); R.hi.geometry = new THREE.BufferGeometry(); R.hi.geometry.setAttribute('position', new THREE.Float32BufferAttribute(a, 3)); R.hi.visible = true;
   }
-  let hov3 = -1;
-  function frame3() {
-    if (townEl.hidden || !TOWNOPT.mode3d || !R3) return;
+  let hov3 = -1, at3 = -1;
+  function frame3(now) {
+    if (townEl.hidden || !TOWNOPT.mode3d || !R3 || now === at3) return;      // several callers may ask for the same frame
+    at3 = now; const walk = folkTick(now) && FOLK.on;
     const e = cam3.dT - cam3.d; if (Math.abs(e) > 0.01) { cam3.d += e * 0.25; R3.dirty = true; }
-    if (R3.dirty) { R3.dirty = false; place3(); highlight3(tsel >= 0 ? tsel : hov3); R3.renderer.render(R3.scene, R3.camera); labels3(); }
+    if (R3.dirty || walk) placeFolk3(FOLK.k);
+    if (walk && !R3.dirty) R3.renderer.render(R3.scene, R3.camera);          // only the people moved: keep the shadows and labels
+    if (R3.dirty) { R3.dirty = false; R3.renderer.shadowMap.needsUpdate = true; place3(); highlight3(tsel >= 0 ? tsel : hov3); R3.renderer.render(R3.scene, R3.camera); labels3(); }
     requestAnimationFrame(frame3);
   }
   function show3(on) {
     TOWNOPT.mode3d = on; t3c.hidden = t3lab.hidden = !on; $('#t3btn').textContent = on ? '2D plan' : '3D';
     if (on && curG) { build3(curG); R3.dirty = true; requestAnimationFrame(frame3); placeTravTown(); }
+    folkWake();
   }
   // what is under the pointer
   function pick3(cx, cy) {
@@ -2799,6 +2804,203 @@ if (typeof module !== 'undefined') module.exports = World;
     });
   }
   $('#t3btn').addEventListener('click', () => { show3(!TOWNOPT.mode3d); if (!TOWNOPT.mode3d) { fitTown(); drawTown(); } });
+
+  // ---------------------------------------------------------------- townsfolk: people walking the streets, in 3D and on the plan
+  // They live on a graph of the town's streets, walk from door to door, linger at the market and leave by the roads.
+  // Cosmetic only: nothing is saved, and they are not the named people of the interiors.
+  const folkCv = $('#tfolk'), folkBtn = $('#tfolkb');
+  const FOLK = { on: localGet('artheria-townsfolk', !matchMedia('(prefers-reduced-motion: reduce)').matches), G: null, net: null, list: [], k: 1, m3: null, last: 0, drawn: 0 };
+  const CLOTH = ['#8a4b3a', '#5b6e4a', '#4a5f7d', '#a8803f', '#7a5a78', '#b0a083', '#6b5038', '#3f6b68', '#9c3d33', '#cdbb93', '#56503f', '#c08a4a'];
+  const SKIN = ['#e8c39e', '#d3a37a', '#b07f56', '#8a5c3b', '#f0d2b4'], HAIR = ['#2b2118', '#4a3220', '#7a5230', '#a8814a', '#8c8880', '#1c1a1a', '#8a3f20'];
+  const LURE = { House: 1, Tavern: 7, Inn: 5, Shop: 6, Temple: 7, Shrine: 3, 'Town hall': 5, Smithy: 4, Guildhall: 4, Docks: 6, Warehouse: 4, Healer: 3, Alchemist: 3, Mill: 3, Stables: 3, Barracks: 3 };
+  const segHit = (a, b, c, d) => {                  // where a-b crosses c-d, as [t on a-b, t on c-d]
+    const rx = b[0] - a[0], ry = b[1] - a[1], sx = d[0] - c[0], sy = d[1] - c[1], q = rx * sy - ry * sx; if (Math.abs(q) < 1e-9) return null;
+    const t = ((c[0] - a[0]) * sy - (c[1] - a[1]) * sx) / q, u = ((c[0] - a[0]) * ry - (c[1] - a[1]) * rx) / q;
+    return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? [t, u] : null;
+  };
+  const onSeg = (p, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy; return l ? clamp(((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l, 0, 1) : 0; };
+  function streetNet(G) {
+    const N = [], S = [], CS = 24, hash = new Map();
+    const node = (x, y, w) => { N.push({ x, y, w, e: [] }); return N.length - 1; };
+    const near = (a, b, f) => { for (let i = Math.floor(Math.min(a[0], b[0]) / CS) - 1; i <= Math.floor(Math.max(a[0], b[0]) / CS) + 1; i++) for (let j = Math.floor(Math.min(a[1], b[1]) / CS) - 1; j <= Math.floor(Math.max(a[1], b[1]) / CS) + 1; j++) for (const k of hash.get(i + ',' + j) || []) f(k); };
+    G.streets.forEach((s, si) => { let p = node(s.pts[0][0], s.pts[0][1], s.w); for (let i = 1; i < s.pts.length; i++) { const q = node(s.pts[i][0], s.pts[i][1], s.w); S.push({ a: p, b: q, w: s.w, si, end: i === 1 || i === s.pts.length - 1, first: i === 1, last: i === s.pts.length - 1, cut: [] }); p = q; } });
+    const P = (k) => [N[k].x, N[k].y];
+    S.forEach((s, k) => { const h = Math.floor((N[s.a].x + N[s.b].x) / 2 / CS) + ',' + Math.floor((N[s.a].y + N[s.b].y) / 2 / CS); if (!hash.has(h)) hash.set(h, []); hash.get(h).push(k); });
+    // junctions: where streets cross, and where one ends on another
+    const joins = [];
+    S.forEach((s, k) => near(P(s.a), P(s.b), (m) => {
+      const o = S[m]; if (o.si === s.si) return;
+      if (m > k) { const h = segHit(P(s.a), P(s.b), P(o.a), P(o.b)); if (h) { const x = N[s.a].x + (N[s.b].x - N[s.a].x) * h[0], y = N[s.a].y + (N[s.b].y - N[s.a].y) * h[0], n = node(x, y, Math.min(s.w, o.w)); s.cut.push([h[0], n]); o.cut.push([h[1], n]); return; } }
+      for (const e of [s.first ? s.a : -1, s.last ? s.b : -1]) { if (e < 0) continue; const t = onSeg(P(e), P(o.a), P(o.b)), x = N[o.a].x + (N[o.b].x - N[o.a].x) * t, y = N[o.a].y + (N[o.b].y - N[o.a].y) * t; if (Math.hypot(x - N[e].x, y - N[e].y) < (s.w + o.w) / 2 + 1) { const n = node(x, y, Math.min(s.w, o.w)); o.cut.push([t, n]); joins.push([e, n, Math.min(s.w, o.w)]); } }
+    }));
+    // no walking through the town wall except at a gate, nor through the citadel's
+    const solid = [...G.wall, ...(G.cit ? [[...G.cit.poly, G.cit.poly[0]]] : [])];
+    const open = (a, b) => { for (const w of solid) for (let i = 1; i < w.length; i++) { const h = segHit(a, b, w[i - 1], w[i]); if (h) { const x = a[0] + (b[0] - a[0]) * h[0], y = a[1] + (b[1] - a[1]) * h[0]; if (!G.gates.some((g) => Math.hypot(g[0] - x, g[1] - y) < 9)) return false; } } return true; };
+    // a few houses stand across a street: go round those, and keep to the middle where one juts in
+    const bh = new Map(); G.bl.forEach((B) => { const h = Math.floor(B.x / CS) + ',' + Math.floor(B.y / CS); if (!bh.has(h)) bh.set(h, []); bh.get(h).push(B); });
+    const housed = (a, b) => { const ci = Math.floor((a[0] + b[0]) / 2 / CS), cj = Math.floor((a[1] + b[1]) / 2 / CS); for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) for (const B of bh.get(i + ',' + j) || []) for (let k = 0; k < 4; k++) if (segHit(a, b, B.P[k], B.P[(k + 1) % 4])) return true; return false; };
+    const E = [], link = (a, b, w) => {
+      const l = Math.hypot(N[a].x - N[b].x, N[a].y - N[b].y); if (a === b || !open(P(a), P(b)) || housed(P(a), P(b))) return;
+      if (l > 0.01) { const o = Math.max(0, w / 2 - 0.4), ox = -(N[b].y - N[a].y) / l * o, oy = (N[b].x - N[a].x) / l * o; if ([1, -1].some((d) => housed([N[a].x + ox * d, N[a].y + oy * d], [N[b].x + ox * d, N[b].y + oy * d]))) N[a].w = N[b].w = 1.4; }
+      E.push([a, b, w]); N[a].e.push([b, l]); N[b].e.push([a, l]); };
+    for (const s of S) { let p = s.a; for (const [, n] of s.cut.sort((x, y) => x[0] - y[0])) { link(p, n, s.w); p = n; } link(p, s.b, s.w); }
+    for (const [a, b, w] of joins) link(a, b, w);
+    // the square: a loop round the stalls, tied to every street that starts there
+    const sq = [], sr = Math.max(G.pr * 0.6 + 2.8, G.pr * 0.8), nS = N.length;
+    for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; sq.push(node(G.c0[0] + Math.cos(a) * sr, G.c0[1] + Math.sin(a) * sr, 3)); }
+    sq.forEach((n, i) => link(n, sq[(i + 1) % 12], 3));
+    for (const s of S) for (const e of [s.first ? s.a : -1, s.last ? s.b : -1]) if (e >= 0 && e < nS && Math.hypot(N[e].x - G.c0[0], N[e].y - G.c0[1]) < G.pr + 6) { let bn = sq[0], bd = 1e9; for (const q of sq) { const d = Math.hypot(N[q].x - N[e].x, N[q].y - N[e].y); if (d < bd) { bd = d; bn = q; } } link(e, bn, 3); }
+    // the stalls (same dice as the drawing), each with places to stand on its outer side
+    const stalls = [], spots = [], rr = rng('stalls' + curTown[0]); for (let k = 0; k < Math.round(G.pr / 3); k++) { const a = rr() * 6.28, d = rr() * G.pr * 0.6; stalls.push([G.c0[0] + Math.cos(a) * d, G.c0[1] + Math.sin(a) * d]); }
+    const atStall = (x, y) => stalls.some((q) => Math.abs(q[0] - x) < 2 && Math.abs(q[1] - y) < 2);
+    for (const q of stalls) for (let k = 0; k < 8; k++) {
+      const a = k / 8 * Math.PI * 2 + 0.2, x = q[0] + Math.cos(a) * 2.9, y = q[1] + Math.sin(a) * 2.9; let n = sq[0], bd = 1e9; for (const m of sq) { const d = Math.hypot(N[m].x - x, N[m].y - y); if (d < bd) { bd = d; n = m; } }
+      let clear = true; for (let t = 0; t <= 1; t += 0.05) if (atStall(x + (N[n].x - x) * t, y + (N[n].y - y) * t)) { clear = false; break; }
+      if (clear) spots.push({ a: n, b: n, f: P(n), d: [x, y], face: q, kind: 'market' });
+    }
+    // keep what the square can reach
+    const ok = new Uint8Array(N.length), st = [sq[0]]; ok[sq[0]] = 1; while (st.length) for (const [v] of N[st.pop()].e) if (!ok[v]) { ok[v] = 1; st.push(v); }
+    // doors: the spot on the nearest street, then straight up to the wall
+    const g = townGrid(G), hit = (x, y) => { const i = Math.floor((x + G.V) / g.cs), j = Math.floor((y + G.V) / g.cs); return i >= 0 && j >= 0 && i < g.n && j < g.n && !!g.block[j * g.n + i]; };
+    const eh = new Map(); E.forEach((e, k) => { if (!ok[e[0]]) return; const h = Math.floor((N[e[0]].x + N[e[1]].x) / 2 / CS) + ',' + Math.floor((N[e[0]].y + N[e[1]].y) / 2 / CS); if (!eh.has(h)) eh.set(h, []); eh.get(h).push(k); });
+    const doors = [];
+    for (const B of G.bl) {
+      let best = null, bd = 24; const c = [B.x, B.y], ci = Math.floor(B.x / CS), cj = Math.floor(B.y / CS);
+      for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) for (const k of eh.get(i + ',' + j) || []) { const [a, b] = E[k], t = onSeg(c, P(a), P(b)), x = N[a].x + (N[b].x - N[a].x) * t, y = N[a].y + (N[b].y - N[a].y) * t, d = Math.hypot(x - c[0], y - c[1]); if (d < bd) { bd = d; best = { a, b, f: [x, y] }; } }
+      if (!best) continue;
+      let t = 1; for (let k = 0; k < B.P.length; k++) { const h = segHit(best.f, c, B.P[k], B.P[(k + 1) % B.P.length]); if (h) t = Math.min(t, h[0]); }
+      if (t >= 1) continue;
+      const d = [best.f[0] + (c[0] - best.f[0]) * t, best.f[1] + (c[1] - best.f[1]) * t], L = Math.hypot(d[0] - best.f[0], d[1] - best.f[1]); let clear = true;
+      for (let s = 0; s < L - g.cs * 1.5; s += 0.8) if (hit(best.f[0] + (d[0] - best.f[0]) * s / L, best.f[1] + (d[1] - best.f[1]) * s / L)) { clear = false; break; }
+      if (clear) doors.push({ a: best.a, b: best.b, f: best.f, d, lure: LURE[B.kind] || 1.5 });
+    }
+    const roads = []; for (const s of S) if (s.last && ok[s.b] && G.streets[s.si].kind === 'main' && Math.hypot(N[s.b].x, N[s.b].y) > G.Rt * 1.1) roads.push(s.b);
+    let sum = 0; for (const q of doors) q.cum = sum += q.lure;
+    return { reach: +(ok.reduce((a, v) => a + v, 0) / N.length).toFixed(2), N, sq, spots, doors, roads, sum, gs: new Float32Array(N.length), prev: new Int32Array(N.length), seen: new Int32Array(N.length), done: new Int32Array(N.length), run: 0 };
+  }
+  function streetPath(net, s, e) {                   // A* along the streets
+    const { N, gs, prev, seen, done } = net, run = ++net.run, hf = [], hk = [], T1 = N[e];
+    const push = (f, k) => { let i = hf.length; hf.push(f); hk.push(k); while (i) { const p = (i - 1) >> 1; if (hf[p] <= f) break; hf[i] = hf[p]; hk[i] = hk[p]; i = p; } hf[i] = f; hk[i] = k; };
+    const pop = () => { const r = hk[0], f = hf.pop(), k = hk.pop(), n = hf.length; if (n) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= n) break; if (c + 1 < n && hf[c + 1] < hf[c]) c++; if (hf[c] >= f) break; hf[i] = hf[c]; hk[i] = hk[c]; i = c; } hf[i] = f; hk[i] = k; } return r; };
+    gs[s] = 0; prev[s] = -1; seen[s] = run; push(0, s);
+    while (hf.length) {
+      const u = pop(); if (u === e) { const out = []; for (let k = e; k >= 0; k = prev[k]) out.push(k); return out.reverse(); }
+      if (done[u] === run) continue; done[u] = run;
+      for (const [v, l] of N[u].e) { const d = gs[u] + l; if (seen[v] !== run || d < gs[v]) { seen[v] = run; gs[v] = d; prev[v] = u; push(d + Math.hypot(N[v].x - T1.x, N[v].y - T1.y), v); } }
+    }
+    return null;
+  }
+  // ---- where to next: a door, the market, or out by the road
+  const anyOf = (a) => a[Math.floor(Math.random() * a.length)];
+  function someDoor(net, x, y, reach) {
+    let best = null, bs = Infinity;
+    for (let k = 0; k < 4; k++) { const r = Math.random() * net.sum; let lo = 0, hi = net.doors.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (net.doors[m].cum < r) lo = m + 1; else hi = m; } const q = net.doors[lo], s = Math.abs(Math.hypot(q.f[0] - x, q.f[1] - y) - reach * (0.3 + Math.random())); if (s < bs) { bs = s; best = q; } }
+    return best;
+  }
+  function nextTrip(w) {
+    const { net, G } = FOLK, r = Math.random(), from = w.at; let to;
+    if (r < 0.24 || !net.doors.length) { const n = anyOf(net.sq); to = net.spots.length ? anyOf(net.spots) : { a: n, b: n, f: [net.N[n].x, net.N[n].y], face: G.c0, kind: 'market' }; }
+    else if (r < 0.31 && net.roads.length) { const n = anyOf(net.roads); to = { a: n, b: n, f: [net.N[n].x, net.N[n].y], kind: 'road' }; }
+    else to = someDoor(net, from.f[0], from.f[1], G.Rt * 0.45);
+    const path = to !== from && streetPath(net, from.a, to.a); if (!path) { w.wait = 1; return; }
+    if (path.length > 1 && path[1] === from.b) path.shift();
+    if (path.length > 1 && path[path.length - 2] === to.b) path.pop();
+    const pts = []; if (from.d) pts.push(from.d); pts.push(from.f);
+    for (let i = 0; i < path.length; i++) {          // keep to one side of the street
+      const n = net.N[path[i]], p = i ? net.N[path[i - 1]] : { x: from.f[0], y: from.f[1] }, q = i < path.length - 1 ? net.N[path[i + 1]] : { x: to.f[0], y: to.f[1] };
+      const dx = q.x - p.x, dy = q.y - p.y, l = Math.hypot(dx, dy) || 1, o = w.side * Math.max(0, n.w / 2 - 0.7); pts.push([n.x - dy / l * o, n.y + dx / l * o]);
+    }
+    pts.push(to.f); if (to.d) pts.push(to.d);
+    w.pts = pts; w.i = 1; w.x = pts[0][0]; w.y = pts[0][1]; w.to = to; w.out = true; w.wait = 0;
+  }
+  function makeFolk(G) {
+    FOLK.G = G; FOLK.net = streetNet(G); FOLK.list = []; const net = FOLK.net, n = Math.round(clamp(Math.sqrt(G.people) * 2.3, 16, 320));
+    for (let k = 0; k < n; k++) {
+      const small = Math.random() < 0.14, w = { at: null, x: 0, y: 0, a: 0, ph: Math.random() * 6, amp: 0, wait: 0, out: false, pts: null, i: 0, side: 0.1 + Math.random() * 0.85, v: (small ? 1.5 : 1.1) + Math.random() * 0.5, size: small ? 0.66 : 0.92 + Math.random() * 0.16, robe: !small && Math.random() < 0.38, c: anyOf(CLOTH), c2: anyOf(CLOTH), skin: anyOf(SKIN), hair: anyOf(HAIR) };
+      w.at = net.doors.length ? someDoor(net, 0, 0, G.Rt * Math.random()) : { a: net.sq[0], b: net.sq[0], f: [net.N[net.sq[0]].x, net.N[net.sq[0]].y] };
+      FOLK.list.push(w); nextTrip(w);
+      if (w.pts) { w.i = 1 + Math.floor(Math.random() * (w.pts.length - 1)); const p = w.pts[w.i - 1], q = w.pts[w.i], t = Math.random(); w.x = p[0] + (q[0] - p[0]) * t; w.y = p[1] + (q[1] - p[1]) * t; w.a = Math.atan2(q[1] - p[1], q[0] - p[0]); }
+    }
+  }
+  const folkCount = () => Math.ceil(FOLK.list.length * (qLevel === 'low' ? 0.4 : 1));
+  function moveFolk(dt, pace) {
+    const L = FOLK.list, n = folkCount();
+    for (let k = 0; k < n; k++) {
+      const w = L[k];
+      if (w.wait > 0) { w.wait -= dt; w.amp *= Math.exp(-dt * 10); if (w.wait <= 0) nextTrip(w); continue; }
+      if (!w.pts) { nextTrip(w); continue; }
+      let go = w.v * pace * dt, dx = 0, dy = 0; w.ph += w.v * dt * 5.2 * Math.sqrt(pace) / w.size; w.amp += (1 - w.amp) * Math.min(1, dt * 8);
+      while (go > 0) {
+        const t = w.pts[w.i]; dx = t[0] - w.x; dy = t[1] - w.y; const l = Math.hypot(dx, dy);
+        if (l > go) { w.x += dx / l * go; w.y += dy / l * go; break; }
+        w.x = t[0]; w.y = t[1]; go -= l;
+        if (++w.i >= w.pts.length) { w.at = w.to; w.pts = null; const m = w.at.kind === 'market'; w.out = m; w.wait = m ? 3 + Math.random() * 9 : 1 + Math.random() * 5; if (m) { w.a = Math.atan2(w.at.face[1] - w.y, w.at.face[0] - w.x); } break; }
+      }
+      if (w.pts && (dx || dy)) { let d = Math.atan2(dy, dx) - w.a; d = Math.atan2(Math.sin(d), Math.cos(d)); w.a += d * Math.min(1, dt * 9); }
+    }
+  }
+  // ---- 3D: one instanced mesh per body part, so the whole crowd is seven draw calls
+  function folkMeshes() {
+    const M = 320, box = (w, h, d, y) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(0, y, 0); return g; }, skirt = new THREE.CylinderGeometry(0.2, 0.36, 0.95, 8); skirt.translate(0, 0.47, 0);
+    const blob = new THREE.CircleGeometry(0.5, 12); blob.rotateX(-Math.PI / 2);
+    const mk = (geo, n, mat) => { const m = new THREE.InstancedMesh(geo, mat || new THREE.MeshLambertMaterial({ color: new THREE.Color(1.5, 1.5, 1.5) }), n); m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); R3.scene.add(m); return m; };
+    const m = { torso: mk(box(0.34, 0.68, 0.52, 1.12), M), head: mk(box(0.3, 0.32, 0.3, 1.64), M), hair: mk(box(0.36, 0.16, 0.36, 1.8), M), leg: mk(box(0.2, 0.84, 0.2, -0.4), M * 2), arm: mk(box(0.16, 0.66, 0.16, -0.28), M * 2), skirt: mk(skirt, M), blob: mk(blob, M, new THREE.MeshBasicMaterial({ color: 0x3a2f1c, transparent: true, opacity: 0.3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })) };
+    return m;
+  }
+  function paintFolk3() {                            // colours change only with the crowd
+    const m = FOLK.m3, c = new THREE.Color(), set = (im, i, h) => im.setColorAt(i, c.set(h));
+    FOLK.list.forEach((w, i) => { set(m.torso, i, w.c); set(m.head, i, w.skin); set(m.hair, i, w.hair); set(m.skirt, i, w.c); for (const s of [0, 1]) { set(m.leg, i * 2 + s, w.c2); set(m.arm, i * 2 + s, w.c); } });
+    for (const k of ['torso', 'head', 'hair', 'skirt', 'leg', 'arm']) if (m[k].instanceColor) m[k].instanceColor.needsUpdate = true;
+  }
+  function placeFolk3(k) {
+    if (!FOLK.m3) { FOLK.m3 = folkMeshes(); FOLK.painted = null; }
+    const m = FOLK.m3, L = FOLK.list, n = FOLK.on ? folkCount() : 0;
+    if (FOLK.painted !== L) { FOLK.painted = L; paintFolk3(); }
+    // a part hinged at height hy, side offset hz, swung by angle q in the walking plane
+    const put = (im, i, w, s, hy, hz, q, y0) => { const e = im.instanceMatrix.array, o = i * 16, c = Math.cos(w.a), d = Math.sin(w.a), C = Math.cos(q) * s, S = Math.sin(q) * s;
+      e[o] = c * C; e[o + 1] = S; e[o + 2] = d * C; e[o + 3] = 0; e[o + 4] = -c * S; e[o + 5] = C; e[o + 6] = -d * S; e[o + 7] = 0; e[o + 8] = -d * s; e[o + 9] = 0; e[o + 10] = c * s; e[o + 11] = 0;
+      e[o + 12] = w.x - d * hz * s; e[o + 13] = y0 + hy * s; e[o + 14] = w.y + c * hz * s; e[o + 15] = 1; };
+    for (let i = 0; i < n; i++) {
+      const w = L[i], s = w.out ? w.size * k : 0, sw = Math.sin(w.ph) * 0.62 * w.amp, y = 0.27 + Math.abs(Math.cos(w.ph)) * 0.06 * w.amp * s, lean = -0.05 * w.amp;
+      put(m.torso, i, w, s, 0, 0, lean, y); put(m.head, i, w, s, 0, 0, lean, y); put(m.hair, i, w, s, 0, 0, lean, y);
+      put(m.skirt, i, w, w.robe ? s : 0, 0, 0, sw * 0.12, y); put(m.blob, i, w, s, 0, 0, 0, 0.29);
+      put(m.leg, i * 2, w, s, 0.84, 0.13, sw, y); put(m.leg, i * 2 + 1, w, s, 0.84, -0.13, -sw, y);
+      put(m.arm, i * 2, w, s, 1.38, 0.34, -sw * 0.8, y); put(m.arm, i * 2 + 1, w, s, 1.38, -0.34, sw * 0.8, y);
+    }
+    for (const q in m) { m[q].count = q === 'leg' || q === 'arm' ? n * 2 : n; m[q].instanceMatrix.needsUpdate = true; }
+  }
+  // ---- the plan: small figures on a canvas over the drawing, so the plan itself is never redrawn
+  function drawFolk2() {
+    const r = folkCv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1), W = Math.round(r.width * dpr), H = Math.round(r.height * dpr); if (!W || !H) return;
+    if (folkCv.width !== W || folkCv.height !== H) { folkCv.width = W; folkCv.height = H; }
+    const c = folkCv.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, H); if (!FOLK.on) return;
+    const z = Math.min(W / tv.w, H / tv.h), ox = (W - tv.w * z) / 2, oy = (H - tv.h * z) / 2, n = folkCount();
+    for (let i = 0; i < n; i++) {
+      const w = FOLK.list[i]; if (!w.out) continue; const x = ox + (w.x - tv.x) * z, y = oy + (w.y - tv.y) * z; if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
+      const s = Math.max(2.4 * dpr, 0.55 * z) * w.size, f = Math.sin(w.ph) * w.amp, ca = Math.cos(w.a), sa = Math.sin(w.a);
+      c.setTransform(ca, sa, -sa, ca, x, y);
+      if (s > 4) { c.fillStyle = w.c2; c.fillRect(f * s * 0.8 - s * 0.35, s * 0.15, s * 0.7, s * 0.4); c.fillRect(-f * s * 0.8 - s * 0.35, -s * 0.55, s * 0.7, s * 0.4); }   // feet
+      c.beginPath(); c.ellipse(0, 0, s * 0.68, s * (1 + f * 0.08), 0, 0, 7); c.fillStyle = w.c; c.fill(); c.lineWidth = Math.max(0.6, s * 0.16); c.strokeStyle = 'rgba(43,33,24,.75)'; c.stroke();
+      c.beginPath(); c.arc(s * 0.12, 0, s * 0.46, 0, 7); c.fillStyle = w.hair; c.fill();
+    }
+  }
+  // ---- one step of the crowd; both views call it. Figures grow and hurry as you pull back, so the bustle reads from above
+  function folkTick(now) {
+    if (!curG || !tinner.hidden) { FOLK.last = now; return false; }
+    if (FOLK.on && FOLK.G !== curG) { makeFolk(curG); FOLK.last = now; }
+    if (now - FOLK.drawn < (qLevel === 'low' ? 45 : 15)) return false;
+    const span = TOWNOPT.mode3d ? cam3.d * 0.73 : Math.min(tv.w, tv.h), dt = clamp((now - FOLK.last) / 1000, 0, 0.1); FOLK.last = FOLK.drawn = now; FOLK.k = clamp(span / 95, 1.1, 3.4);
+    if (FOLK.on) moveFolk(dt, clamp(span / 80, 1.3, 4.2));
+    return true;
+  }
+  let folkRaf = 0;
+  function folkLoop2(now) { folkRaf = 0; if (townEl.hidden || TOWNOPT.mode3d) return; if (folkTick(now)) drawFolk2(); if (FOLK.on) folkRaf = requestAnimationFrame(folkLoop2); }
+  function folkWake() {
+    folkBtn.classList.toggle('on', FOLK.on); folkBtn.setAttribute('aria-pressed', String(FOLK.on)); folkCv.hidden = TOWNOPT.mode3d;
+    if (townEl.hidden) return; if (TOWNOPT.mode3d) { if (R3) { R3.dirty = true; requestAnimationFrame(frame3); } } else if (!folkRaf) folkRaf = requestAnimationFrame(folkLoop2);
+  }
+  folkBtn.addEventListener('click', () => { FOLK.on = !FOLK.on; localSet('artheria-townsfolk', FOLK.on); FOLK.drawn = 0; folkWake(); });
+  folkWake();
 
   // ---- saved game locations inside towns
   const SITES = new Map();
