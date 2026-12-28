@@ -257,6 +257,44 @@ h1 { font-size: var(--step-3); margin: 0 0 .5rem; color: var(--ink); }
 
 .page .group-title { font-style: italic; color: var(--rubric); margin: 2.5rem 0 0; font-size: var(--step-0); }
 
+.character-filters { position: absolute; width: 0; height: 0; overflow: hidden; }
+.character-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+  gap: 1.25rem; list-style: none; margin: 1.5rem 0 0; padding: 0;
+}
+.character-grid > li { min-width: 0; }
+.character-card {
+  position: relative; isolation: isolate; display: block; width: min(100%, 250px); aspect-ratio: 5 / 7;
+  overflow: hidden; color: #f6ead3; text-decoration: none; background: hsl(var(--character-hue) 34% 28%);
+  border: 1px solid hsl(var(--character-hue) 38% 46%);
+  box-shadow: 0 6px 18px rgba(45, 31, 20, .3);
+}
+.character-card:hover, .character-card:focus-visible { color: #fff8eb; border-color: hsl(var(--character-hue) 54% 64%); }
+.character-card-art { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; background: hsl(var(--character-hue) 34% 28%); }
+.character-card-placeholder {
+  display: grid; place-items: center; width: 5rem; height: 5rem; border: 1px solid rgba(246, 234, 211, .45);
+  border-radius: 50%; color: rgba(246, 234, 211, .76); font: 2.5rem/1 var(--display);
+}
+.character-card-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 22%; transition: opacity .3s ease; }
+.character-card-image-base { opacity: .875; filter: grayscale(1) contrast(1.08); }
+.character-card-image-tint { opacity: .66; transform: translate(1px, 1px); filter: url(#character-quadtone); }
+.character-card-image-original { opacity: 0; }
+.character-card:hover .character-card-image-base, .character-card:focus-visible .character-card-image-base,
+.character-card:hover .character-card-image-tint, .character-card:focus-visible .character-card-image-tint { opacity: 0; }
+.character-card:hover .character-card-image-original, .character-card:focus-visible .character-card-image-original { opacity: 1; }
+.character-card-no-image .character-card-image { display: none; }
+.character-card-caption {
+  position: absolute; inset: auto 0 0; display: grid; gap: .2rem; padding: 2.7rem .9rem .85rem;
+  background: linear-gradient(transparent, rgba(20, 13, 9, .94) 35%);
+}
+.character-card-name { font: 1.35rem/1.15 var(--display); text-wrap: balance; }
+.character-card-details { color: #e8c98f; font-size: .82rem; font-style: italic; }
+.character-card-summary {
+  display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3;
+  color: rgba(255, 248, 235, .88); font-size: .88rem; line-height: 1.35;
+}
+@media (prefers-reduced-motion: reduce) { .character-card-image { transition: none; } }
+
 .meta { margin-top: 3rem; padding-top: 1.25rem; border-top: 1px solid var(--rule); color: var(--ink-soft); font-size: var(--step--1); font-style: italic; }
 .meta a { color: var(--ink-soft); }
 .meta p { margin: .3rem 0; }
@@ -519,6 +557,8 @@ select {
   .page { padding: 1.75rem 1.1rem 2rem; box-shadow: inset 0 0 40px rgba(130, 88, 34, .35), 0 12px 30px rgba(0, 0, 0, .5); }
   .lede > p:first-child::first-letter, .opening > p:first-of-type::first-letter { font-size: 3em; }
   .links { columns: 1; }
+  .character-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
+  .character-card { width: min(100%, 250px); }
 }
 
 /* ---------- the sealed gate ---------- */

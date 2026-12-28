@@ -861,7 +861,11 @@ const meta = { lore_repo: REPO_URL, lore_commit: loreCommit, built_at: builtAt }
 
 for (const [cat, info] of Object.entries(CATEGORIES)) {
   const list = entities.filter((e) => e.category === cat);
-  write(`${cat}.json`, { ...info, id: cat, count: list.length, intro: intros[cat] || null, results: list.map((e) => ({ id: e.id, name: e.name, kind: e.kind, group: e.group, status: e.status || null, summary: e.summary, url: `${BASE}/api/${cat}/${e.id}.json` })) });
+  write(`${cat}.json`, { ...info, id: cat, count: list.length, intro: intros[cat] || null, results: list.map((e) => ({
+    id: e.id, name: e.name, kind: e.kind, group: e.group, status: e.status || null, summary: e.summary,
+    ...(cat === 'characters' ? { portrait: e.portrait || e.picture || e.image || null, images: e.images || [] } : {}),
+    url: `${BASE}/api/${cat}/${e.id}.json`,
+  })) });
   for (const e of list) write(`${cat}/${e.id}.json`, { ...pub(e), disagreements: e.disagreements.map(dPub) });
 }
 // every roll table in the lore, with the entry it belongs to: one file for a game to load
