@@ -67,6 +67,41 @@ aralon.disagreements  // what the narrators argue about</code></pre>
   document.getElementById('another').addEventListener('click', () => { document.getElementById('feature').innerHTML = feature(pick()); });
 }
 
+function characterPortrait(e) {
+  const fields = [e.portrait, e.picture, e.image, ...(Array.isArray(e.images) ? e.images : [])];
+  const candidates = fields.map((image) => typeof image === 'string'
+    ? { src: image, alt: '' }
+    : { src: image?.src || image?.path || image?.url, alt: image?.alt || '', available: image?.available });
+  const usable = candidates.filter((image) => image.available !== false && typeof image.src === 'string' && image.src.trim());
+  return usable.find((image) => /portrait|character|headshot/i.test(image.alt)) || usable[0] || null;
+}
+
+function characterAccent(id) {
+  let hash = 2166136261;
+  for (const char of id) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
+  return (hash >>> 0) % 360;
+}
+
+function characterCard(e) {
+  const portrait = characterPortrait(e);
+  const details = [e.group, e.kind, e.status === 'idea' ? 'Idea, not yet canon' : null].filter(Boolean);
+  return `<li>
+    <a class="character-card" href="#/e/characters/${esc(e.id)}" style="--character-hue:${characterAccent(e.id)}">
+      <span class="character-card-art">
+        <span class="character-card-placeholder">${esc(e.name.slice(0, 1))}</span>
+        ${portrait ? `<img class="character-card-image character-card-image-base" src="${esc(portrait.src)}" alt="${esc(portrait.alt)}" loading="lazy" decoding="async">
+          <img class="character-card-image character-card-image-tint" src="${esc(portrait.src)}" alt="" loading="lazy" decoding="async">
+          <img class="character-card-image character-card-image-original" src="${esc(portrait.src)}" alt="" loading="lazy" decoding="async">` : ''}
+      </span>
+      <span class="character-card-caption">
+        <span class="character-card-name">${esc(e.name)}</span>
+        ${details.length ? `<span class="character-card-details">${details.map(esc).join(' · ')}</span>` : ''}
+        ${e.summary ? `<span class="character-card-summary">${esc(e.summary)}</span>` : ''}
+      </span>
+    </a>
+  </li>`;
+}
+
 async function category(id) {
   const cat = await get(`${id}.json`);
   const groups = new Map();
@@ -75,19 +110,31 @@ async function category(id) {
     if (!groups.has(g)) groups.set(g, []);
     groups.get(g).push(e);
   }
+  const isCharacters = id === 'characters';
   main.innerHTML = `
-    <article class="page">
+    <article class="page${isCharacters ? ' character-directory' : ''}">
       <p class="crumbs"><a href="#/">Artheria</a></p>
       <h1>${esc(cat.name)}</h1>
       <p class="kind">${esc(cat.blurb)}</p>
       ${cat.intro ? `<div class="prose intro">${cat.intro.html}<p class="cites"><a href="${cat.intro.url}" target="_blank" rel="noopener">See this note in the lore repo</a></p></div>` : ''}
+      ${isCharacters ? `<svg class="character-filters" aria-hidden="true" focusable="false"><filter id="character-quadtone">
+        <feColorMatrix type="saturate" values="0"/>
+        <feComponentTransfer>
+          <feFuncR type="table" tableValues="0.12 0.88"/>
+          <feFuncG type="table" tableValues="0.08 0.64"/>
+          <feFuncB type="table" tableValues="0.16 0.34"/>
+        </feComponentTransfer>
+      </filter></svg>` : ''}
       ${[...groups].map(([g, list]) => `
         ${g && groups.size > 1 ? `<h2 class="group-title">${esc(g)}</h2>` : ''}
-        <ul class="index">${list.map((e) => `
+        ${isCharacters ? `<ul class="character-grid">${list.map(characterCard).join('')}</ul>` : `<ul class="index">${list.map((e) => `
           <li><h3><a href="#/e/${id}/${e.id}">${esc(e.name)}</a></h3>${e.summary ? `<p>${esc(e.summary.length > 220 ? `${e.summary.slice(0, 220)}…` : e.summary)}</p>` : ''}</li>`).join('')}
-        </ul>`).join('')}
+        </ul>`}`).join('')}
       <div class="meta"><p><a href="api/${id}.json">This list as JSON</a></p></div>
     </article>`;
+  if (isCharacters) main.querySelectorAll('.character-card-image').forEach((image) => {
+    image.addEventListener('error', () => image.closest('.character-card').classList.add('character-card-no-image'), { once: true });
+  });
 }
 
 async function entity(cat, id) {
