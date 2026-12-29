@@ -2639,6 +2639,9 @@ if (typeof module !== 'undefined') module.exports = World;
   const cam3 = { x: 0, z: 0, d: 300, yaw: 0, pitch: 0.95, dT: 300 };
   const HEIGHT = { House: [4.5, 3], Manor: [8, 2], Tavern: [7, 2], Inn: [9, 2], Shop: [6, 2], Smithy: [5, 1.5], Tannery: [5, 1], Temple: [12, 3], Shrine: [5, 1], Keep: [17, 4], Barracks: [7, 1], Guildhall: [10, 2], 'Town hall': [11, 2], Warehouse: [6.5, 1.5], Mill: [7, 2], Stables: [4.5, 1], Healer: [6, 1], Alchemist: [7, 2], Den: [4.5, 1.5], Gatehouse: [9, 1], Harbormaster: [7, 1] };
   const col3 = (h) => new THREE.Color(h);
+  // doors, windows, roofs and trade marks come from simple-buildings.js; without it (this page saved on its own) the plain blocks below stand in
+  const SB = await import('./simple-buildings.js').catch(() => null);
+  const SBKIND = { 'Town hall': 'hall', Guildhall: 'hall' };
   function ribbon(pts, w, y, arr) {               // a flat strip along a polyline, as triangles
     for (let i = 1; i < pts.length; i++) {
       const [ax, az] = pts[i - 1], [bx, bz] = pts[i], dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz) || 1, nx = -dz / L * w / 2, nz = dx / L * w / 2, ex = dx / L * w / 2, ez = dz / L * w / 2;
@@ -2670,7 +2673,7 @@ if (typeof module !== 'undefined') module.exports = World;
     return R3;
   }
   function build3(G) {
-    const R = init3(), key = curTown[0] + ':' + TOWNOPT.districts;
+    const R = init3(), detail = qLevel === 'low' ? 0 : 1, key = curTown[0] + ':' + TOWNOPT.districts + ':' + detail;
     if (R.key === key) return; R.key = key;
     for (const c of [...R.group.children]) { R.group.remove(c); c.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach((m) => m.dispose()); }); }
     const V = G.V, add = (m) => { R.group.add(m); return m; };
@@ -2689,10 +2692,16 @@ if (typeof module !== 'undefined') module.exports = World;
     const r = rng('h3' + curTown[0]);
     const pushT = (a, b, c, color, i) => { pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); for (let k = 0; k < 3; k++) colr.push(color.r, color.g, color.b); tri.push(i); };
     const quad = (a, b, c, d, color, i) => { pushT(a, b, c, color, i); pushT(a, c, d, color, i); };
+    const sb = SB && SB.newMesh(), doorsTo = SB && SB.streetFinder([...G.streets.map((s) => s.pts), [...G.plaza, G.plaza[0]]]);
     G.bl.forEach((B, i) => {
       const P = B.P, hh = HEIGHT[B.kind] || [5, 2], h = hh[0] + r() * hh[1] + (B.d === 'noble' ? 2 : 0);
       const wallC = col3(B.d === 'slums' ? '#c9b894' : B.kind === 'House' ? '#eadfc6' : '#e6d6b4').multiplyScalar(0.92 + r() * 0.1);
       const rc = col3(SITE_COL[B.kind] && B.kind !== 'House' ? SITE_COL[B.kind] : (TOWNOPT.districts && dc[B.d] ? shade(roofC, dc[B.d]) : roofC)).multiplyScalar(0.78);
+      if (SB) {
+        const n = SB.addBuilding(sb, { poly: P, height: h, kind: SBKIND[B.kind] || B.kind, wall: wallC.toArray(), roof: rc.toArray(), seed: curTown[0] + ':' + bkey(B), front: doorsTo(B.x, B.y), detail });
+        for (let t = 0; t < n; t++) tri.push(i);
+        return;
+      }
       for (let k = 0; k < P.length; k++) { const a = P[k], b = P[(k + 1) % P.length]; quad([a[0], 0, a[1]], [b[0], 0, b[1]], [b[0], h, b[1]], [a[0], h, a[1]], wallC, i); }
       if (P.length !== 4) return;
       const L01 = Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]), L12 = Math.hypot(P[2][0] - P[1][0], P[2][1] - P[1][1]);
@@ -2710,8 +2719,8 @@ if (typeof module !== 'undefined') module.exports = World;
       }
       if (B.kind === 'Keep') { for (let k = 0; k < 4; k++) { const a = Q[k], b = Q[(k + 1) % 4]; for (let t = 0.1; t < 0.95; t += 0.2) { const x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t, s = 0.7; quad([x - s, h, z - s], [x + s, h, z - s], [x + s, h + 1.4, z - s], [x - s, h + 1.4, z - s], col3('#8f8371'), i); quad([x - s, h, z + s], [x + s, h, z + s], [x + s, h + 1.4, z + s], [x - s, h + 1.4, z + s], col3('#8f8371'), i); } } }
     });
-    const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); bg.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3)); bg.computeVertexNormals();
-    const bm = new THREE.Mesh(bg, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); bm.castShadow = bm.receiveShadow = true; bm.userData.h = 'building'; add(bm); R.bTri = tri; R.bMesh = bm;
+    const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(sb ? sb.pos : pos, 3)); bg.setAttribute('color', new THREE.Float32BufferAttribute(sb ? sb.col : colr, 3)); bg.computeVertexNormals();
+    const bm = new THREE.Mesh(bg, new THREE.MeshLambertMaterial({ vertexColors: true, side: sb ? THREE.FrontSide : THREE.DoubleSide })); bm.castShadow = bm.receiveShadow = true; bm.userData.h = 'building'; add(bm); R.bTri = tri; R.bMesh = bm;
     // walls, towers, gates, citadel
     const stone = 0x8f8371, wallSeg = (pts, hgt, th, h) => { const a = []; for (let k = 1; k < pts.length; k++) { const [ax, az] = pts[k - 1], [bx, bz] = pts[k], dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz) || 1, nx = -dz / L * th / 2, nz = dx / L * th / 2; const c = [[ax + nx, az + nz], [bx + nx, bz + nz], [bx - nx, bz - nz], [ax - nx, az - nz]]; for (let s = 0; s < 4; s++) { const p = c[s], q = c[(s + 1) % 4]; a.push(p[0], 0, p[1], q[0], 0, q[1], q[0], hgt, q[1], p[0], 0, p[1], q[0], hgt, q[1], p[0], hgt, p[1]); } a.push(c[0][0], hgt, c[0][1], c[1][0], hgt, c[1][1], c[2][0], hgt, c[2][1], c[0][0], hgt, c[0][1], c[2][0], hgt, c[2][1], c[3][0], hgt, c[3][1]); } const m = meshOf(a, stone, h); m.castShadow = true; return m; };
     for (const w of G.wall) add(wallSeg(w, 7, 3.2, 'wall'));
@@ -2762,7 +2771,7 @@ if (typeof module !== 'undefined') module.exports = World;
     const e = cam3.dT - cam3.d; if (Math.abs(e) > 0.01) { cam3.d += e * 0.25; R3.dirty = true; }
     if (R3.dirty || walk) placeFolk3(FOLK.k);
     if (walk && !R3.dirty) R3.renderer.render(R3.scene, R3.camera);          // only the people moved: keep the shadows and labels
-    if (R3.dirty) { R3.dirty = false; R3.renderer.shadowMap.needsUpdate = true; place3(); highlight3(tsel >= 0 ? tsel : hov3); R3.renderer.render(R3.scene, R3.camera); labels3(); }
+    if (R3.dirty) { build3(curG); R3.dirty = false; R3.renderer.shadowMap.needsUpdate = true; place3(); highlight3(tsel >= 0 ? tsel : hov3); R3.renderer.render(R3.scene, R3.camera); labels3(); }
     requestAnimationFrame(frame3);
   }
   function show3(on) {

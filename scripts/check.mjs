@@ -12,6 +12,7 @@ import { createRequire } from 'node:module';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const fail = [];
 const files = [...fs.readdirSync(path.join(ROOT, 'site')).filter((f) => f.endsWith('.js')).map((f) => `site/${f}`),
+  'site/world/simple-buildings.js',
   ...fs.readdirSync(path.join(ROOT, 'scripts')).filter((f) => f.endsWith('.mjs')).map((f) => `scripts/${f}`)];
 for (const f of files) {
   try { execFileSync(process.execPath, ['--check', path.join(ROOT, f)], { stdio: 'pipe' }); } catch (e) { fail.push(`${f} does not parse: ${String(e.stderr).split('\n').find(Boolean)}`); }
